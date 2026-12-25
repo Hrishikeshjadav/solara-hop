@@ -53,6 +53,11 @@ class _Coin {
   _Coin(this.x, this.y, this.phase);
 }
 
+class _PopCoin {
+  double x, y, vy, life = 0.65;
+  _PopCoin(this.x, this.y) : vy = -380;
+}
+
 class _StarItem {
   double x, y, phase;
   int idx;
@@ -92,22 +97,27 @@ class _Particle {
   _Particle(this.x, this.y, this.vx, this.vy, this.r, this.life, this.grav, this.color) : maxLife = life;
 }
 
+class _AmbientDot {
+  double x, y, r, spd, phase;
+  _AmbientDot(this.x, this.y, this.r, this.spd, this.phase);
+}
+
 class _Popup {
   double x, y, life, maxLife, scale;
   String text;
   Color color;
   _Popup(this.x, this.y, this.text, this.color, {this.scale = 1.0})
-      : life = 0.85,
-        maxLife = 0.85;
+      : life = 0.9,
+        maxLife = 0.9;
 }
 
 class _Ghost {
   double x, y, facing, life;
-  _Ghost(this.x, this.y, this.facing) : life = 0.2;
+  _Ghost(this.x, this.y, this.facing) : life = 0.22;
 }
 
 class _Crumble {
-  double timer = 0.5;
+  double timer = 0.65;
   double respawn = 3.2;
   bool broken = false;
 }
@@ -118,6 +128,8 @@ class SolaraFlameGame extends FlameGame {
   final void Function(HudSnapshot) onHud;
   final void Function(ClearResult) onClear;
   final VoidCallback onGameOver;
+  final void Function(double progress, String label)? onLoadProgress;
+  final VoidCallback? onAssetsReady;
 
   SolaraFlameGame({
     required this.save,
@@ -125,10 +137,12 @@ class SolaraFlameGame extends FlameGame {
     required this.onHud,
     required this.onClear,
     required this.onGameOver,
+    this.onLoadProgress,
+    this.onAssetsReady,
   });
 
-  // Preloaded real 3D-rendered Flame sprites
-  ui.Image? imgSolRun, imgSolJump, imgSolIdle, imgPuff, imgBeetle, imgBat, imgBoss, imgQBlock;
+  // Preloaded 3D-rendered Flame sprites
+  ui.Image? imgSolRun, imgSolJump, imgSolIdle, imgLuma, imgPuff, imgBeetle, imgBat, imgBoss, imgQBlock;
   final Map<int, ui.Image> bgImages = {};
 
   LevelData level = buildLevel(1);
@@ -136,36 +150,44 @@ class SolaraFlameGame extends FlameGame {
 
   bool isPlaying = false;
   bool isDemo = true;
+  bool assetsLoaded = false;
+
   double _time = 0, _runTime = 0, _acc = 0, _hudTick = 0;
   double _camX = 0, _camY = 0, _scale = 1, _viewW = 960, _viewH = 540;
   double _shake = 0, _hitstop = 0, _flash = 0;
 
-  // Player state
+  // Player state (calm, crisp, Mario-like mobile platformer tuning!)
   double _px = 0, _py = 0, _pvx = 0, _pvy = 0;
-  final double _pw = 36, _ph = 48;
+  final double _pw = 34, _ph = 46;
   double _facing = 1, _coyote = 0, _jumpBuf = 0, _dashTimer = 0, _dashCd = 0;
-  double _sqX = 1, _sqY = 1, _animT = 0, _invuln = 0, _deathTimer = 0;
+  double _sqX = 1, _sqY = 1, _stridePhase = 0, _stepDustTimer = 0;
+  double _invuln = 0, _deathTimer = 0;
   int _jumpsLeft = 1;
   bool _grounded = false, _airDash = true, _slamming = false, _dead = false;
   double _respX = 0, _respY = 0;
   bool _cpLit = false;
 
-  // Input
+  // Companion Luma (follows Sol smoothly in-world!)
+  double _lumaX = 0, _lumaY = 0, _lumaJoy = 0;
+
+  // Inputs
   bool inLeft = false, inRight = false, inDown = false, inJumpHeld = false, inJumpPressed = false, inDashPressed = false;
 
-  // Game progression state
+  // Progression state
   int _lives = 5, _score = 0, _lvlCoins = 0, _combo = 0;
   double _comboTimer = 0;
   List<bool> _lvlStars = [false, false, false];
   bool _bossDefeated = false;
 
   final List<_Coin> _coins = [];
+  final List<_PopCoin> _popCoins = [];
   final List<_StarItem> _stars = [];
   final List<_Enemy> _enemies = [];
   final List<_MovingPlat> _lifts = [];
   final Map<String, _Crumble> _crumbles = {};
   final Map<String, double> _bumps = {};
   final List<_Particle> _parts = [];
+  final List<_AmbientDot> _ambient = [];
   final List<_Popup> _pops = [];
   final List<_Ghost> _ghosts = [];
   _BossState? _boss;
@@ -175,16 +197,45 @@ class SolaraFlameGame extends FlameGame {
   @override
   Future<void> onLoad() async {
     await super.onLoad();
-    imgSolRun = await images.load('sol_run.png');
-    imgSolJump = await images.load('sol_jump.png');
-    imgSolIdle = await images.load('sol_idle.png');
-    imgPuff = await images.load('enemy_puff.png');
-    imgBeetle = await images.load('enemy_beetle.png');
-    imgBat = await images.load('enemy_bat.png');
-    imgBoss = await images.load('boss_titan.png');
-    imgQBlock = await images.load('tile_question.png');
-    bgImages[0] = await images.load('bg_0.jpg');
-    loadLevel(1, demo: true);
+    final steps = <(String, Future<void> Function())>[
+      ('Loading Sol 3D hero...', () async {
+        imgSolIdle = await images.load('sol_idle.png');
+        imgSolRun = await images.load('sol_run.png');
+        imgSolJump = await images.load('sol_jump.png');
+      }),
+      ('Loading Luma companion...', () async {
+        imgLuma = await images.load('luma_guide.png');
+      }),
+      ('Loading enemies & Boss Titan...', () async {
+        imgPuff = await images.load('enemy_puff.png');
+        imgBeetle = await images.load('enemy_beetle.png');
+        imgBat = await images.load('enemy_bat.png');
+        imgBoss = await images.load('boss_titan.png');
+      }),
+      ('Loading golden blocks & worlds...', () async {
+        imgQBlock = await images.load('tile_question.png');
+        bgImages[0] = await images.load('bg_0.jpg');
+      }),
+      ('Pre-warming World 2–5 vistas...', () async {
+        for (int i = 1; i <= 4; i++) {
+          bgImages[i] = await images.load('bg_$i.jpg');
+        }
+      }),
+      ('Preparing 100 story stages...', () async {
+        loadLevel(1, demo: true);
+      }),
+    ];
+
+    for (int i = 0; i < steps.length; i++) {
+      onLoadProgress?.call((i + 0.25) / steps.length, steps[i].$1);
+      await steps[i].$2();
+      onLoadProgress?.call((i + 1.0) / steps.length, steps[i].$1);
+      await Future<void>.delayed(const Duration(milliseconds: 90));
+    }
+
+    assetsLoaded = true;
+    onLoadProgress?.call(1.0, 'Ready to play!');
+    onAssetsReady?.call();
   }
 
   Future<void> _ensureBg(int worldIdx) async {
@@ -194,7 +245,17 @@ class SolaraFlameGame extends FlameGame {
     } catch (_) {}
   }
 
+  void clearInputs() {
+    inLeft = false;
+    inRight = false;
+    inDown = false;
+    inJumpHeld = false;
+    inJumpPressed = false;
+    inDashPressed = false;
+  }
+
   void loadLevel(int num, {bool demo = false}) {
+    clearInputs();
     level = buildLevel(num);
     theme = kWorldThemes[level.worldIdx];
     _ensureBg(level.worldIdx);
@@ -213,6 +274,7 @@ class SolaraFlameGame extends FlameGame {
     _crumbles.clear();
     _bumps.clear();
     _parts.clear();
+    _popCoins.clear();
     _pops.clear();
     _ghosts.clear();
 
@@ -220,10 +282,26 @@ class SolaraFlameGame extends FlameGame {
     _py = level.spawnR * kTile;
     _respX = _px;
     _respY = _py;
-    _pvx = 0; _pvy = 0; _facing = 1;
-    _grounded = false; _dead = false; _slamming = false;
-    _dashTimer = 0; _dashCd = 0; _invuln = 0; _coyote = 0; _jumpBuf = 0;
-    _sqX = 1; _sqY = 1; _jumpsLeft = 1; _airDash = true;
+    _lumaX = _px - 38;
+    _lumaY = _py - 72;
+    _lumaJoy = 0;
+    _pvx = 0;
+    _pvy = 0;
+    _facing = 1;
+    _grounded = false;
+    _dead = false;
+    _slamming = false;
+    _dashTimer = 0;
+    _dashCd = 0;
+    _invuln = 0;
+    _coyote = 0;
+    _jumpBuf = 0;
+    _sqX = 1;
+    _sqY = 1;
+    _stridePhase = 0;
+    _stepDustTimer = 0;
+    _jumpsLeft = 1;
+    _airDash = true;
 
     _coins
       ..clear()
@@ -234,7 +312,8 @@ class SolaraFlameGame extends FlameGame {
     _enemies
       ..clear()
       ..addAll(level.enemies.map((e) {
-        final spd = e.type == 'beetle' ? 105.0 : e.type == 'bat' ? 98.0 : 72.0;
+        // Calm, fair, super-readable enemy speeds!
+        final spd = e.type == 'beetle' ? 58.0 : e.type == 'bat' ? 52.0 : 46.0;
         return _Enemy(
           e.type,
           e.c * kTile + kTile / 2,
@@ -251,14 +330,37 @@ class SolaraFlameGame extends FlameGame {
     _lifts
       ..clear()
       ..addAll(level.movingPlatforms.asMap().entries.map((e) => _MovingPlat(
-            e.value.c * kTile, e.value.r * kTile, e.value.w * kTile, e.value.vertical, e.value.amp * kTile, e.value.speed, e.key * 1.4)));
+            e.value.c * kTile, e.value.r * kTile, e.value.w * kTile, e.value.vertical, e.value.amp * kTile, e.value.speed * 0.65, e.key * 1.4)));
 
     if (level.boss != null) {
       final b = level.boss!;
-      _boss = _BossState(b.c * kTile, (b.r + 1) * kTile, b.hp, b.speed, b.minCol * kTile + 48, b.maxCol * kTile - 48, b.jumpCooldown);
+      // Fair, readable boss pace with generous leap reaction window
+      _boss = _BossState(
+        b.c * kTile,
+        (b.r + 1) * kTile,
+        b.hp,
+        min(96.0, 68.0 + level.worldIdx * 3.0),
+        b.minCol * kTile + 52,
+        b.maxCol * kTile - 52,
+        max(2.6, 3.8 - level.worldIdx * 0.1),
+      );
     } else {
       _boss = null;
     }
+
+    // Ambient floating pollen / snow / embers / sparkles
+    _ambient
+      ..clear()
+      ..addAll(List.generate(
+        26,
+        (_) => _AmbientDot(
+          _rng.nextDouble() * level.cols * kTile,
+          _rng.nextDouble() * kLevelRows * kTile,
+          2.0 + _rng.nextDouble() * 3.5,
+          12 + _rng.nextDouble() * 20,
+          _rng.nextDouble() * pi * 2,
+        ),
+      ));
 
     _camX = max(0, _px - _viewW * 0.35);
     _camY = max(0, kLevelRows * kTile - _viewH);
@@ -273,11 +375,13 @@ class SolaraFlameGame extends FlameGame {
 
   void resumeGame() {
     if (isDemo) return;
+    clearInputs();
     isPlaying = true;
     audio.startMusic();
   }
 
   void pauseGame() {
+    clearInputs();
     isPlaying = false;
     audio.stopMusic();
   }
@@ -298,91 +402,140 @@ class SolaraFlameGame extends FlameGame {
     return kSolidTiles.contains(ch);
   }
 
-  void _burst(double x, double y, Color col, int n, {double spd = 240, double grav = 480}) {
+  void _burst(double x, double y, Color col, int n, {double spd = 210, double grav = 420}) {
     for (int i = 0; i < n; i++) {
       final a = _rng.nextDouble() * pi * 2;
-      final sp = spd * (0.35 + _rng.nextDouble() * 0.8);
-      _parts.add(_Particle(x, y, cos(a) * sp, sin(a) * sp - 95, 3 + _rng.nextDouble() * 4.5, 0.34 + _rng.nextDouble() * 0.32, grav, col));
+      final sp = spd * (0.35 + _rng.nextDouble() * 0.75);
+      _parts.add(_Particle(x, y, cos(a) * sp, sin(a) * sp - 80, 2.8 + _rng.nextDouble() * 4.2, 0.32 + _rng.nextDouble() * 0.32, grav, col));
+    }
+  }
+
+  void _dust(double x, double y, int count, {double dirX = 0}) {
+    for (int i = 0; i < count; i++) {
+      _parts.add(_Particle(
+        x + (_rng.nextDouble() - 0.5) * 14,
+        y - 2,
+        dirX * (25 + _rng.nextDouble() * 45) + (_rng.nextDouble() - 0.5) * 35,
+        -18 - _rng.nextDouble() * 35,
+        3.5 + _rng.nextDouble() * 4.0,
+        0.28 + _rng.nextDouble() * 0.2,
+        -30,
+        const Color(0xBBFFFFFF),
+      ));
     }
   }
 
   void _bumpCombo(int pts, double x, double y, String? label) {
     _combo = min(10, _combo + 1);
-    _comboTimer = 3.0;
+    _comboTimer = 3.2;
     final mult = _combo >= 5 ? 2 : 1;
     _score += pts * mult * min(5, (_combo / 2).ceil());
+    _lumaJoy = 0.45;
     if (label != null) {
-      _pops.add(_Popup(x, y, _combo >= 2 ? '$label x$_combo' : label, _combo >= 5 ? const Color(0xFFFDE047) : Colors.white, scale: _combo >= 5 ? 1.25 : 1.0));
+      _pops.add(_Popup(x, y, _combo >= 2 ? '$label x$_combo' : label, _combo >= 5 ? const Color(0xFFFDE047) : Colors.white, scale: _combo >= 5 ? 1.2 : 1.0));
     }
   }
 
   @override
-  void update(double dtRaw) {
-    super.update(dtRaw);
-    final dt = dtRaw.clamp(0.0, 0.05);
-    _time += dt;
+  void update(double dt) {
+    super.update(dt);
+    final cdt = dt.clamp(0.0, 0.045);
+    _time += cdt;
 
     if (size.y > 0) {
-      _scale = size.y / (12.0 * kTile);
+      _scale = size.y / (11.8 * kTile);
       _viewW = size.x / _scale;
       _viewH = size.y / _scale;
     }
 
+    // Drift ambient particles softly even on title screen
+    final totalH = kLevelRows * kTile;
+    for (final a in _ambient) {
+      a.phase += cdt * 1.4;
+      if (level.worldIdx == 3) {
+        a.y += a.spd * cdt;
+        a.x += sin(a.phase) * 16 * cdt;
+        if (a.y > totalH) a.y = -10;
+      } else {
+        a.y -= a.spd * 0.6 * cdt;
+        a.x += cos(a.phase) * 14 * cdt;
+        if (a.y < -10) a.y = totalH + 10;
+      }
+    }
+
     if (isDemo) {
       final maxPan = max(0.0, level.cols * kTile - _viewW);
-      _camX = maxPan > 0 ? (sin(_time * 0.14) * 0.5 + 0.5) * min(maxPan, 520.0) : 0;
-      _camY = max(0.0, kLevelRows * kTile - _viewH);
+      _camX = maxPan > 0 ? (sin(_time * 0.09) * 0.5 + 0.5) * min(maxPan, 420.0) : 0;
+      _camY = max(0.0, totalH - _viewH);
       return;
     }
 
     if (!isPlaying) return;
     if (_hitstop > 0) {
-      _hitstop -= dt;
+      _hitstop -= cdt;
       return;
     }
 
-    _runTime += dt;
-    _shake = max(0, _shake - dt * 28);
-    _flash = max(0, _flash - dt * 2.5);
+    _runTime += cdt;
+    _shake = max(0, _shake - cdt * 24);
+    _flash = max(0, _flash - cdt * 2.4);
+    _lumaJoy = max(0, _lumaJoy - cdt);
     if (_comboTimer > 0) {
-      _comboTimer -= dt;
+      _comboTimer -= cdt;
       if (_comboTimer <= 0) _combo = 0;
     }
 
-    _acc += dt;
+    _acc += cdt;
     const step = 1 / 120;
     while (_acc >= step) {
       _stepPhysics(step);
       _acc -= step;
     }
 
+    // Luma smooth spring follow beside Sol's shoulder!
+    final tx = _px - _facing * 42;
+    final ty = _py - 78 + sin(_time * 4.2) * 8;
+    _lumaX += (tx - _lumaX) * min(1, cdt * 5.2);
+    _lumaY += (ty - _lumaY) * min(1, cdt * 4.8);
+    if (_rng.nextDouble() < 0.14) {
+      _parts.add(_Particle(_lumaX, _lumaY, (_rng.nextDouble() - 0.5) * 20, -10 - _rng.nextDouble() * 16, 2.2, 0.35, -10, const Color(0xCC7DD3FC)));
+    }
+
     for (int i = _parts.length - 1; i >= 0; i--) {
       final pt = _parts[i];
-      pt.life -= dt;
+      pt.life -= cdt;
       if (pt.life <= 0) { _parts.removeAt(i); continue; }
-      pt.vy += pt.grav * dt;
-      pt.x += pt.vx * dt;
-      pt.y += pt.vy * dt;
+      pt.vy += pt.grav * cdt;
+      pt.x += pt.vx * cdt;
+      pt.y += pt.vy * cdt;
+    }
+    for (int i = _popCoins.length - 1; i >= 0; i--) {
+      final pc = _popCoins[i];
+      pc.life -= cdt;
+      pc.vy += 1200 * cdt;
+      pc.y += pc.vy * cdt;
+      if (pc.life <= 0) _popCoins.removeAt(i);
     }
     for (int i = _pops.length - 1; i >= 0; i--) {
       final pp = _pops[i];
-      pp.life -= dt;
-      pp.y -= 52 * dt;
+      pp.life -= cdt;
+      pp.y -= 42 * cdt;
       if (pp.life <= 0) _pops.removeAt(i);
     }
     for (int i = _ghosts.length - 1; i >= 0; i--) {
-      _ghosts[i].life -= dt;
+      _ghosts[i].life -= cdt;
       if (_ghosts[i].life <= 0) _ghosts.removeAt(i);
     }
 
-    final targetX = (_px + _facing * 105 + _pvx * 0.16 - _viewW * 0.42).clamp(0.0, max(0.0, level.cols * kTile - _viewW));
-    _camX += (targetX - _camX) * min(1, dt * 8.5);
-    final floorY = max(0.0, kLevelRows * kTile - _viewH);
-    final targetY = (_py - _viewH * 0.58).clamp(0.0, floorY);
-    _camY += (targetY - _camY) * min(1, dt * 6.0);
+    // Gentle smooth lookahead camera so motion never feels jarring
+    final targetX = (_px + _facing * 72 + _pvx * 0.18 - _viewW * 0.40).clamp(0.0, max(0.0, level.cols * kTile - _viewW));
+    _camX += (targetX - _camX) * min(1, cdt * 5.2);
+    final floorY = max(0.0, totalH - _viewH);
+    final targetY = (_py - _viewH * 0.62).clamp(0.0, floorY);
+    _camY += (targetY - _camY) * min(1, cdt * 4.5);
 
-    _hudTick += dt;
-    if (_hudTick >= 0.065) {
+    _hudTick += cdt;
+    if (_hudTick >= 0.08) {
       _hudTick = 0;
       _emitHud();
     }
@@ -419,12 +572,12 @@ class SolaraFlameGame extends FlameGame {
       return false;
     });
 
-    _bumps.updateAll((k, v) => v - dt * 65);
+    _bumps.updateAll((k, v) => v - dt * 55);
     _bumps.removeWhere((k, v) => v <= 0);
 
     if (_dead) {
       _deathTimer -= dt;
-      _pvy += 2400 * dt;
+      _pvy += 1700 * dt;
       _py += _pvy * dt;
       if (_deathTimer <= 0) {
         _lives--;
@@ -434,7 +587,8 @@ class SolaraFlameGame extends FlameGame {
           onGameOver();
         } else {
           _px = _respX; _py = _respY; _pvx = 0; _pvy = 0;
-          _dead = false; _invuln = 1.6; _combo = 0; _comboTimer = 0;
+          _lumaX = _px - 38; _lumaY = _py - 72;
+          _dead = false; _invuln = 2.0; _combo = 0; _comboTimer = 0;
         }
       }
       return;
@@ -445,80 +599,89 @@ class SolaraFlameGame extends FlameGame {
     _dashCd = max(0, _dashCd - dt);
     _invuln = max(0, _invuln - dt);
 
-    if (inJumpPressed) { _jumpBuf = 0.145; inJumpPressed = false; }
+    if (inJumpPressed) { _jumpBuf = 0.16; inJumpPressed = false; }
 
     final dir = (inRight ? 1.0 : 0.0) - (inLeft ? 1.0 : 0.0);
     final fever = _combo >= 5;
-    final maxSpd = 355.0 + (fever ? 55.0 : 0.0);
+    // Calm, smooth, super-controllable Mario-like running pace!
+    final maxSpd = 215.0 + (fever ? 35.0 : 0.0);
 
     if (inDashPressed) {
       inDashPressed = false;
       if (_dashCd <= 0 && (_airDash || _grounded)) {
-        _dashTimer = 0.17; _dashCd = 0.55; _airDash = false; _slamming = false;
+        _dashTimer = 0.19; _dashCd = 0.68; _airDash = false; _slamming = false;
         _facing = dir != 0 ? dir : _facing;
-        _pvx = _facing * 720; _pvy = -40;
-        _sqX = 1.32; _sqY = 0.76;
-        audio.playSfx('dash', volume: 0.45);
+        _pvx = _facing * 470; _pvy = -30;
+        _sqX = 1.24; _sqY = 0.80;
+        audio.playSfx('dash', volume: 0.42);
         HapticFeedback.lightImpact();
-        _burst(_px, _py - 28, const Color(0xFF5EEAD4), 10, spd: 200, grav: 120);
+        _burst(_px, _py - 28, const Color(0xFF5EEAD4), 8, spd: 160, grav: 90);
       }
     }
 
     if (_dashTimer > 0) {
       _dashTimer -= dt;
-      if (_rng.nextDouble() < 0.7) _ghosts.add(_Ghost(_px, _py, _facing));
+      if (_rng.nextDouble() < 0.5) _ghosts.add(_Ghost(_px, _py, _facing));
     } else {
-      final accel = _grounded ? 2600.0 * (0.5 + 0.5 * fScale) : 2000.0;
-      final decel = _grounded ? 2900.0 * fScale : 950.0;
+      final accel = _grounded ? 1050.0 * (0.55 + 0.45 * fScale) : 880.0;
+      final decel = _grounded ? 1450.0 * fScale : 460.0;
       if (dir != 0) {
         _facing = dir;
         final turning = _pvx != 0 && _pvx.sign != dir;
-        _pvx += dir * (turning && _grounded ? 4300.0 * fScale : accel) * dt;
-        if (_pvx.abs() > maxSpd) _pvx = dir * max(maxSpd, _pvx.abs() - decel * 0.6 * dt);
+        if (turning && _grounded && _pvx.abs() > 95 && _rng.nextDouble() < 0.35) {
+          _dust(_px - dir * 8, _py, 1, dirX: -dir);
+        }
+        _pvx += dir * (turning && _grounded ? 2200.0 * fScale : accel) * dt;
+        if (_pvx.abs() > maxSpd) _pvx = dir * max(maxSpd, _pvx.abs() - decel * 0.55 * dt);
       } else {
-        if (_pvx.abs() <= decel * dt) _pvx = 0; else _pvx -= _pvx.sign * decel * dt;
+        if (_pvx.abs() <= decel * dt) {
+          _pvx = 0;
+        } else {
+          _pvx -= _pvx.sign * decel * dt;
+        }
       }
     }
 
+    // Crisp graceful Mario jump arc (double-jump included!)
     if (_jumpBuf > 0) {
       if (_coyote > 0) {
-        _pvy = -825; _grounded = false; _coyote = 0; _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
-        _sqX = 0.80; _sqY = 1.24;
-        audio.playSfx('jump', volume: 0.5);
+        _pvy = -655; _grounded = false; _coyote = 0; _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
+        _sqX = 0.84; _sqY = 1.20;
+        audio.playSfx('jump', volume: 0.48);
         HapticFeedback.selectionClick();
-        _burst(_px, _py - 2, Colors.white70, 6, spd: 120, grav: 80);
+        _dust(_px, _py, 4);
       } else if (_jumpsLeft > 0) {
-        _pvy = -745; _jumpsLeft--; _jumpBuf = 0; _slamming = false;
-        _sqX = 0.76; _sqY = 1.28;
-        audio.playSfx('djump', volume: 0.52);
+        _pvy = -595; _jumpsLeft--; _jumpBuf = 0; _slamming = false;
+        _sqX = 0.80; _sqY = 1.24;
+        audio.playSfx('djump', volume: 0.48);
         HapticFeedback.lightImpact();
-        _burst(_px, _py - 4, const Color(0xFF5EEAD4), 10, spd: 170, grav: 80);
+        _burst(_px, _py - 4, const Color(0xFF5EEAD4), 8, spd: 140, grav: 70);
       }
     }
 
-    if (inDown && !_grounded && !_slamming && _pvy > -180 && _dashTimer <= 0) {
-      _slamming = true; _pvy = 1120; _pvx *= 0.25;
-      _sqX = 0.72; _sqY = 1.35;
-      audio.playSfx('dash', volume: 0.45);
+    if (inDown && !_grounded && !_slamming && _pvy > -140 && _dashTimer <= 0) {
+      _slamming = true; _pvy = 840; _pvx *= 0.25;
+      _sqX = 0.78; _sqY = 1.28;
+      audio.playSfx('dash', volume: 0.42);
     }
 
     if (_dashTimer <= 0 && !_slamming) {
-      double g = 2500.0;
+      double g = 1620.0;
       if (_pvy < 0) {
-        if (!inJumpHeld && _pvy < -240) _pvy *= 0.88;
-        g = _pvy.abs() < 100 ? 1250.0 : 1850.0;
-      } else if (_pvy.abs() < 100) {
-        g = 1250.0;
+        if (!inJumpHeld && _pvy < -180) _pvy *= 0.90;
+        g = _pvy.abs() < 85 ? 880.0 : 1320.0;
+      } else if (_pvy.abs() < 85) {
+        g = 880.0;
       }
-      _pvy = min(1080.0, _pvy + g * gScale * dt);
+      _pvy = min(760.0, _pvy + g * gScale * dt);
     }
 
     // Move X
     _px += _pvx * dt;
     final hw = _pw / 2;
     _px = _px.clamp(hw, level.cols * kTile - hw);
-    final topR = ((_py - _ph + 4) / kTile).floor();
-    final botR = ((_py - 4) / kTile).floor();
+    final topR = ((_py - _ph + 5) / kTile).floor();
+    final botR = ((_py - 5) / kTile).floor();
     if (_pvx > 0) {
       final rc = ((_px + hw) / kTile).floor();
       for (int r = topR; r <= botR; r++) {
@@ -542,30 +705,32 @@ class SolaraFlameGame extends FlameGame {
     final prevY = _py;
     _grounded = false;
     _py += _pvy * dt;
-    final lc = ((_px - hw + 4) / kTile).floor();
-    final rc = ((_px + hw - 4) / kTile).floor();
+    final lc = ((_px - hw + 5) / kTile).floor();
+    final rc = ((_px + hw - 5) / kTile).floor();
 
     if (_pvy >= 0) {
       final br = (_py / kTile).floor();
       for (int c = lc; c <= rc; c++) {
         if (_isSolid(c, br)) {
           final ch = level.grid[br][c];
-          if (_slamming && ch == 'C') { _breakCrate(c, br); _pvy = -280; continue; }
+          if (_slamming && ch == 'C') { _breakCrate(c, br); _pvy = -260; continue; }
           _py = br * kTile;
           if (!wasG) {
             if (_slamming) {
-              _shake = 9;
-              audio.playSfx('slam', volume: 0.7);
+              _shake = 7.5;
+              audio.playSfx('slam', volume: 0.65);
               HapticFeedback.heavyImpact();
-              _burst(_px, _py, const Color(0xFFFBBF24), 18, spd: 320, grav: 240);
+              _burst(_px, _py, const Color(0xFFFBBF24), 16, spd: 260, grav: 210);
+              _dust(_px, _py, 6);
               for (final e in _enemies) {
                 if (e.alive && hypot(e.x - _px, e.y - _py) < 145) _defeatEnemy(e);
               }
-            } else if (_pvy > 220) {
-              _sqX = 1.24; _sqY = 0.78;
+            } else if (_pvy > 180) {
+              _sqX = 1.18; _sqY = 0.84;
+              _dust(_px, _py, 3);
             }
           }
-          _pvy = 0; _grounded = true; _coyote = 0.115; _jumpsLeft = 1; _airDash = true; _slamming = false;
+          _pvy = 0; _grounded = true; _coyote = 0.13; _jumpsLeft = 1; _airDash = true; _slamming = false;
           if (ch == 'X') _crumbles.putIfAbsent('$c,$br', () => _Crumble());
           break;
         }
@@ -574,7 +739,7 @@ class SolaraFlameGame extends FlameGame {
         for (final mp in _lifts) {
           if (_px + hw > mp.x && _px - hw < mp.x + mp.w && prevY <= mp.y + 10 && _py >= mp.y - 2) {
             _py = mp.y; _px += mp.dx; _pvy = 0; _grounded = true;
-            _coyote = 0.115; _jumpsLeft = 1; _airDash = true; _slamming = false;
+            _coyote = 0.13; _jumpsLeft = 1; _airDash = true; _slamming = false;
             break;
           }
         }
@@ -583,14 +748,21 @@ class SolaraFlameGame extends FlameGame {
       final tr = ((_py - _ph) / kTile).floor();
       for (int c = lc; c <= rc; c++) {
         if (_isSolid(c, tr)) {
+          // Friendly corner-nudge so jumping near brick edges glides right past!
+          final overlapL = _px + hw - c * kTile;
+          final overlapR = (c + 1) * kTile - (_px - hw);
+          if (overlapL < 12 && !_isSolid(c - 1, tr)) { _px -= overlapL + 1; continue; }
+          if (overlapR < 12 && !_isSolid(c + 1, tr)) { _px += overlapR + 1; continue; }
+
           final ch = level.grid[tr][c];
           if (ch == 'Q') {
             level.grid[tr][c] = 'U';
             _bumps['$c,$tr'] = 12;
             save.coins += 3; _lvlCoins += 3;
+            _popCoins.add(_PopCoin(c * kTile + kTile / 2, tr * kTile));
             audio.playSfx('coin', volume: 0.55);
-            _burst(c * kTile + kTile / 2, tr * kTile, const Color(0xFFFDE047), 10);
-            _bumpCombo(50, c * kTile + kTile / 2, tr * kTile - 16, '+3');
+            _burst(c * kTile + kTile / 2, tr * kTile, const Color(0xFFFDE047), 8);
+            _bumpCombo(50, c * kTile + kTile / 2, tr * kTile - 24, '+3');
           } else if (ch == 'C') {
             _breakCrate(c, tr);
           } else {
@@ -602,28 +774,43 @@ class SolaraFlameGame extends FlameGame {
       if (_py - _ph < 0) { _py = _ph; _pvy = 0; }
     }
 
-    // Spring / Spikes
+    // Spring & Fair Inset Spikes
     final bc = (_px / kTile).floor();
-    final br = ((_py - 12) / kTile).floor();
+    final br = ((_py - 10) / kTile).floor();
     if (br >= 0 && br < kLevelRows && bc >= 0 && bc < level.cols) {
       final ch = level.grid[br][bc];
       if (ch == 'S' && _pvy >= -40) {
-        _pvy = _slamming ? -1220 : -1080; _grounded = false; _slamming = false; _jumpsLeft = 1; _airDash = true;
-        _sqX = 0.72; _sqY = 1.36;
-        audio.playSfx('spring', volume: 0.65);
+        _pvy = _slamming ? -1020 : -910; _grounded = false; _slamming = false; _jumpsLeft = 1; _airDash = true;
+        _sqX = 0.78; _sqY = 1.28;
+        audio.playSfx('spring', volume: 0.62);
         HapticFeedback.mediumImpact();
-        _burst(bc * kTile + kTile / 2, br * kTile + 18, const Color(0xFFFEF08A), 12);
+        _burst(bc * kTile + kTile / 2, br * kTile + 18, const Color(0xFFFEF08A), 10);
         _bumpCombo(50, _px, _py - 56, 'BOING!');
       } else if (ch == '^' && _invuln <= 0) {
-        _killPlayer();
+        // Only hurt if overlapping the actual inner sharp spike tips
+        final localX = _px - bc * kTile;
+        final localY = _py - br * kTile;
+        if (localX > 10 && localX < kTile - 10 && localY > 22) {
+          _killPlayer();
+        }
       }
     }
 
     if (_py > kLevelRows * kTile + 90) _killPlayer();
 
-    _sqX += (1 - _sqX) * min(1, dt * 16);
-    _sqY += (1 - _sqY) * min(1, dt * 16);
-    _animT += dt * (_grounded ? max(2.0, _pvx.abs() * 0.045) : 4.0);
+    // Smooth stride bounce cycle + running footstep dust puffs!
+    _sqX += (1 - _sqX) * min(1, dt * 13);
+    _sqY += (1 - _sqY) * min(1, dt * 13);
+    if (_grounded && _pvx.abs() > 20) {
+      _stridePhase += dt * (6.0 + _pvx.abs() * 0.038);
+      _stepDustTimer -= dt;
+      if (_stepDustTimer <= 0) {
+        _stepDustTimer = max(0.18, 0.34 - _pvx.abs() * 0.0006);
+        _dust(_px - _facing * 12, _py, 1, dirX: -_facing);
+      }
+    } else {
+      _stridePhase = 0;
+    }
 
     // Checkpoint
     if (level.checkpoint != null && !_cpLit) {
@@ -631,10 +818,10 @@ class SolaraFlameGame extends FlameGame {
       final cy = (level.checkpoint!.r + 1) * kTile;
       if ((_px - cx).abs() < 42 && (_py - cy).abs() < 80) {
         _cpLit = true; _respX = cx; _respY = cy - 12;
-        audio.playSfx('star', volume: 0.55);
+        audio.playSfx('star', volume: 0.52);
         HapticFeedback.mediumImpact();
-        _burst(cx, cy - 48, const Color(0xFF5EEAD4), 18);
-        _pops.add(_Popup(cx, cy - 78, 'CHECKPOINT!', const Color(0xFF5EEAD4), scale: 1.2));
+        _burst(cx, cy - 48, const Color(0xFF5EEAD4), 16);
+        _pops.add(_Popup(cx, cy - 80, 'CHECKPOINT!', const Color(0xFF5EEAD4), scale: 1.2));
       }
     }
 
@@ -642,42 +829,42 @@ class SolaraFlameGame extends FlameGame {
     if (!level.isBoss || _bossDefeated) {
       final gx = level.goalC * kTile;
       final gy = (level.goalR + 1) * kTile;
-      if ((_px - gx).abs() < 48 && (_py - (gy - 48)).abs() < 80) {
+      if ((_px - gx).abs() < 48 && (_py - (gy - 48)).abs() < 84) {
         _completeLevel();
         return;
       }
     }
 
     // Coins (auto-magnet during Fever!)
-    final mag = fever ? 165.0 : 32.0;
+    final mag = fever ? 155.0 : 34.0;
     for (final c in _coins) {
       if (c.collected) continue;
-      c.phase += dt * 4.5;
+      c.phase += dt * 4.0;
       final dx = _px - c.x, dy = (_py - _ph / 2) - c.y;
       final d = hypot(dx, dy);
       if (d < mag && fever) {
-        c.x += (dx / max(1, d)) * 520 * dt;
-        c.y += (dy / max(1, d)) * 520 * dt;
+        c.x += (dx / max(1, d)) * 420 * dt;
+        c.y += (dy / max(1, d)) * 420 * dt;
       }
       if (d < 34) {
         c.collected = true; _lvlCoins++; save.coins++;
-        audio.playSfx('coin', volume: 0.42);
+        audio.playSfx('coin', volume: 0.38);
         _bumpCombo(10, c.x, c.y - 12, null);
-        _burst(c.x, c.y, const Color(0xFFFDE047), 5, spd: 140, grav: 150);
+        _burst(c.x, c.y, const Color(0xFFFDE047), 5, spd: 120, grav: 130);
       }
     }
 
     // Stars
     for (final s in _stars) {
       if (s.collected) continue;
-      s.phase += dt * 3.0;
+      s.phase += dt * 2.8;
       if (hypot(_px - s.x, (_py - _ph / 2) - s.y) < 42) {
         s.collected = true; _lvlStars[s.idx] = true; _score += 500;
-        _flash = 0.22;
-        audio.playSfx('star', volume: 0.65);
+        _flash = 0.20;
+        audio.playSfx('star', volume: 0.62);
         HapticFeedback.mediumImpact();
-        _burst(s.x, s.y, const Color(0xFFFDE047), 20, spd: 280, grav: 180);
-        _pops.add(_Popup(s.x, s.y - 24, 'STAR!', const Color(0xFFFDE047), scale: 1.4));
+        _burst(s.x, s.y, const Color(0xFFFDE047), 18, spd: 250, grav: 150);
+        _pops.add(_Popup(s.x, s.y - 24, 'STAR!', const Color(0xFFFDE047), scale: 1.35));
       }
     }
 
@@ -687,14 +874,14 @@ class SolaraFlameGame extends FlameGame {
         if (e.squish > 0) e.squish -= dt;
         continue;
       }
-      e.phase += dt * 4.2;
+      e.phase += dt * 3.4;
       if (e.type == 'bat') {
         e.x += e.vx * dt;
-        e.y = e.baseY + sin(e.phase * 1.3) * 34;
+        e.y = e.baseY + sin(e.phase * 1.15) * 28;
         if (e.x < e.left || e.x > e.right) e.vx *= -1;
       } else {
         e.x += e.vx * dt;
-        final aheadC = ((e.x + e.vx.sign * 20) / kTile).floor();
+        final aheadC = ((e.x + e.vx.sign * 18) / kTile).floor();
         final midR = ((e.y - 18) / kTile).floor();
         final floorR = ((e.y + 4) / kTile).floor();
         if (e.x < e.left || e.x > e.right || _isSolid(aheadC, midR) || !_isSolid(aheadC, floorR)) {
@@ -702,14 +889,14 @@ class SolaraFlameGame extends FlameGame {
         }
       }
 
-      if ((_px - e.x).abs() < (_pw + e.w) * 0.44 && ((_py - _ph / 2) - (e.y - e.h / 2)).abs() < (_ph + e.h) * 0.44) {
-        final stomp = _pvy > 0 && (_py - _pvy * dt) <= e.y - e.h * 0.42;
+      if ((_px - e.x).abs() < (_pw + e.w) * 0.42 && ((_py - _ph / 2) - (e.y - e.h / 2)).abs() < (_ph + e.h) * 0.42) {
+        final stomp = _pvy > 0 && (_py - _pvy * dt) <= e.y - e.h * 0.36;
         if (_dashTimer > 0) {
           _defeatEnemy(e);
         } else if (stomp) {
-          _pvy = inJumpHeld ? -860 : -680;
+          _pvy = inJumpHeld ? -680 : -520;
           _airDash = true; _jumpsLeft = 1; _slamming = false;
-          _sqX = 1.26; _sqY = 0.76;
+          _sqX = 1.22; _sqY = 0.80;
           _defeatEnemy(e);
         } else if (_invuln <= 0) {
           _killPlayer();
@@ -720,47 +907,47 @@ class SolaraFlameGame extends FlameGame {
     // Boss Titan
     if (_boss != null && _boss!.alive) {
       final b = _boss!;
-      b.phase += dt * 4.2;
+      b.phase += dt * 3.2;
       b.hurtTimer = max(0, b.hurtTimer - dt);
-      b.sx += (1 - b.sx) * min(1, dt * 12);
-      b.sy += (1 - b.sy) * min(1, dt * 12);
+      b.sx += (1 - b.sx) * min(1, dt * 10);
+      b.sy += (1 - b.sy) * min(1, dt * 10);
       if (b.telegraph > 0) {
         b.telegraph -= dt;
         if (b.telegraph <= 0) {
-          b.vy = -720; b.grounded = false;
-          b.vx = (_px < b.x ? -1 : 1) * b.speed * 1.45;
-          b.sx = 0.8; b.sy = 1.25;
+          b.vy = -560; b.grounded = false;
+          b.vx = (_px < b.x ? -1 : 1) * b.speed * 1.4;
+          b.sx = 0.85; b.sy = 1.18;
         }
       } else {
         b.jumpTimer -= dt;
         if (b.grounded && b.jumpTimer <= 0) {
-          b.telegraph = 0.5; b.jumpTimer = b.jumpCd; b.vx *= 0.2;
+          b.telegraph = 0.72; b.jumpTimer = b.jumpCd; b.vx *= 0.2;
         }
       }
       b.x += b.vx * dt;
       if (b.x < b.minX) { b.x = b.minX; b.vx = b.vx.abs(); }
       if (b.x > b.maxX) { b.x = b.maxX; b.vx = -b.vx.abs(); }
-      b.vy += 1780 * dt; b.y += b.vy * dt;
+      b.vy += 1280 * dt; b.y += b.vy * dt;
       const floorY = 12 * kTile;
       if (b.y >= floorY) {
-        if (!b.grounded) { _shake = 8; _burst(b.x, b.y, theme.accent, 14, spd: 250, grav: 280); }
+        if (!b.grounded) { _shake = 6.5; _dust(b.x, b.y, 6); }
         b.y = floorY; b.vy = 0; b.grounded = true;
       }
 
-      if ((_px - b.x).abs() < (_pw + b.w) * 0.42 && ((_py - _ph / 2) - (b.y - b.h / 2)).abs() < (_ph + b.h) * 0.44) {
-        final stomp = _pvy > 0 && (_py - _pvy * dt) <= b.y - b.h * 0.52;
+      if ((_px - b.x).abs() < (_pw + b.w) * 0.40 && ((_py - _ph / 2) - (b.y - b.h / 2)).abs() < (_ph + b.h) * 0.42) {
+        final stomp = _pvy > 0 && (_py - _pvy * dt) <= b.y - b.h * 0.48;
         if (stomp && b.hurtTimer <= 0) {
-          b.hp--; b.hurtTimer = 0.85; b.sx = 1.32; b.sy = 0.68;
-          _pvy = -860; _airDash = true; _slamming = false;
-          _hitstop = 0.06; _shake = 11;
-          audio.playSfx('slam', volume: 0.72);
+          b.hp--; b.hurtTimer = 1.05; b.sx = 1.28; b.sy = 0.74;
+          _pvy = -700; _airDash = true; _slamming = false;
+          _hitstop = 0.05; _shake = 9;
+          audio.playSfx('slam', volume: 0.68);
           HapticFeedback.heavyImpact();
-          _burst(b.x, b.y - b.h / 2, const Color(0xFFFBBF24), 24, spd: 340, grav: 280);
+          _burst(b.x, b.y - b.h / 2, const Color(0xFFFBBF24), 22, spd: 300, grav: 240);
           _bumpCombo(250, b.x, b.y - b.h - 24, b.hp <= 0 ? 'TITAN KO!' : 'SMASH!');
           if (b.hp <= 0) {
-            b.alive = false; _bossDefeated = true; _flash = 0.42; _score += 1500; save.coins += 50;
-            audio.playSfx('star', volume: 0.75);
-            _pops.add(_Popup(b.x, b.y - 100, 'PORTAL OPEN! +50', const Color(0xFFFDE047), scale: 1.45));
+            b.alive = false; _bossDefeated = true; _flash = 0.40; _score += 1500; save.coins += 50;
+            audio.playSfx('star', volume: 0.72);
+            _pops.add(_Popup(b.x, b.y - 100, 'PORTAL OPEN! +50', const Color(0xFFFDE047), scale: 1.4));
           }
         } else if (_invuln <= 0 && b.hurtTimer <= 0) {
           _killPlayer();
@@ -773,34 +960,36 @@ class SolaraFlameGame extends FlameGame {
 
   void _breakCrate(int c, int r) {
     level.grid[r][c] = '.';
-    _shake = 4.5; save.coins += 2; _lvlCoins += 2;
-    audio.playSfx('stomp', volume: 0.55);
-    _burst(c * kTile + kTile / 2, r * kTile + kTile / 2, const Color(0xFFF7C97B), 12);
+    _shake = 4.0; save.coins += 2; _lvlCoins += 2;
+    _popCoins.add(_PopCoin(c * kTile + kTile / 2, r * kTile));
+    audio.playSfx('stomp', volume: 0.5);
+    _burst(c * kTile + kTile / 2, r * kTile + kTile / 2, const Color(0xFFF7C97B), 10);
     _bumpCombo(30, c * kTile + kTile / 2, r * kTile, '+2');
   }
 
   void _defeatEnemy(_Enemy e) {
-    e.alive = false; e.squish = 0.35;
-    _hitstop = 0.032; _shake = 4.5;
-    audio.playSfx('stomp', volume: 0.6);
+    e.alive = false; e.squish = 0.45;
+    _hitstop = 0.03; _shake = 4.0;
+    audio.playSfx('stomp', volume: 0.58);
     HapticFeedback.mediumImpact();
-    _burst(e.x, e.y - 18, const Color(0xFFFDE047), 14, spd: 250, grav: 340);
+    _burst(e.x, e.y - 18, const Color(0xFFFDE047), 12, spd: 220, grav: 320);
     _bumpCombo(100, e.x, e.y - 36, 'POW!');
   }
 
   void _killPlayer() {
     if (_dead) return;
-    _dead = true; _deathTimer = 1.0; _pvx = 0; _pvy = -620;
-    _shake = 9; _flash = 0.35;
-    audio.playSfx('hurt', volume: 0.65);
+    _dead = true; _deathTimer = 1.05; _pvx = 0; _pvy = -480;
+    _shake = 8; _flash = 0.32;
+    audio.playSfx('hurt', volume: 0.62);
     HapticFeedback.heavyImpact();
-    _burst(_px, _py - 28, const Color(0xFFFB923C), 20);
+    _burst(_px, _py - 28, const Color(0xFFFB923C), 16);
   }
 
   void _completeLevel() {
+    clearInputs();
     isPlaying = false;
     audio.stopMusic();
-    audio.playSfx('clear', volume: 0.72);
+    audio.playSfx('clear', volume: 0.7);
     HapticFeedback.heavyImpact();
     final stCount = max(1, _lvlStars.where((e) => e).length);
     final prev = save.stars['${level.levelNum}'] ?? 0;
@@ -822,25 +1011,24 @@ class SolaraFlameGame extends FlameGame {
       levelNum: level.levelNum, worldIdx: level.worldIdx, title: level.title,
       coins: save.coins, levelCoins: _lvlCoins, lives: _lives, score: _score,
       time: _runTime, stars: List<bool>.from(_lvlStars), combo: _combo,
-      comboRatio: (_comboTimer / 3.0).clamp(0.0, 1.0), isBoss: level.isBoss,
+      comboRatio: (_comboTimer / 3.2).clamp(0.0, 1.0), isBoss: level.isBoss,
     ));
   }
 
-  // --- NATIVE FLAME RENDERER (HD 3D PANORAMAS + 3D SPRITES + BEVELED TILES) ---
   @override
   void render(Canvas canvas) {
     super.render(canvas);
     final sw = size.x, sh = size.y;
     if (sw <= 0 || sh <= 0) return;
 
-    // 1. HD 3D Floating-Castle Parallax Backdrop!
+    // 1. HD 3D Floating-Castle Parallax Backdrop
     final bg = bgImages[level.worldIdx] ?? bgImages[0];
     if (bg != null) {
       final imgAspect = bg.width / bg.height;
       final drawH = sh;
       final drawW = max(sw * 1.25, drawH * imgAspect);
       final maxOff = drawW - sw;
-      final progress = ((_camX / max(1.0, level.cols * kTile - _viewW)) * 0.65).clamp(0.0, 1.0);
+      final progress = ((_camX / max(1.0, level.cols * kTile - _viewW)) * 0.6).clamp(0.0, 1.0);
       canvas.drawImageRect(
         bg,
         Rect.fromLTWH(0, 0, bg.width.toDouble(), bg.height.toDouble()),
@@ -848,14 +1036,24 @@ class SolaraFlameGame extends FlameGame {
         Paint()..filterQuality = FilterQuality.medium,
       );
     } else {
-      canvas.drawRect(Rect.fromLTWH(0, 0, sw, sh), Paint()..color = const Color(0xFF1D6FB8));
+      canvas.drawRect(
+        Rect.fromLTWH(0, 0, sw, sh),
+        Paint()..shader = ui.Gradient.linear(Offset.zero, Offset(0, sh), [const Color(0xFF0D2C54), const Color(0xFF1D6FB8)]),
+      );
     }
 
     canvas.save();
-    final sx = _shake > 0 ? (_rng.nextDouble() - 0.5) * _shake * 1.6 : 0.0;
-    final sy = _shake > 0 ? (_rng.nextDouble() - 0.5) * _shake * 1.6 : 0.0;
+    final sx = _shake > 0 ? (_rng.nextDouble() - 0.5) * _shake * 1.5 : 0.0;
+    final sy = _shake > 0 ? (_rng.nextDouble() - 0.5) * _shake * 1.5 : 0.0;
     canvas.scale(_scale, _scale);
     canvas.translate(-_camX + sx, -_camY + sy);
+
+    // Soft ambient biome particles behind action
+    final dotCol = level.worldIdx == 3 ? const Color(0xCCFFFFFF) : level.worldIdx == 8 ? const Color(0xCCFFAA55) : const Color(0xAAFFF6CC);
+    for (final a in _ambient) {
+      if (a.x < _camX - 30 || a.x > _camX + _viewW + 30) continue;
+      canvas.drawCircle(Offset(a.x, a.y), a.r, Paint()..color = dotCol);
+    }
 
     _drawTiles(canvas);
     _drawMovingPlatforms(canvas);
@@ -870,9 +1068,28 @@ class SolaraFlameGame extends FlameGame {
         canvas.save();
         canvas.translate(g.x, g.y);
         canvas.scale(g.facing, 1);
-        _drawSprite(canvas, imgSolRun!, 76, paint: Paint()..color = Color.fromRGBO(94, 234, 212, g.life * 2.5));
+        _drawSprite(canvas, imgSolRun!, 80, yOff: 2, paint: Paint()..color = Color.fromRGBO(94, 234, 212, g.life * 2.2));
         canvas.restore();
       }
+    }
+
+    // Companion Luma flying alive beside Sol!
+    if (!isDemo && imgLuma != null) {
+      final lx = _lumaX;
+      final ly = _lumaY;
+      final glowR = _lumaJoy > 0 ? 44.0 : 30.0;
+      canvas.drawCircle(
+        Offset(lx, ly),
+        glowR,
+        Paint()..shader = ui.Gradient.radial(Offset(lx, ly), glowR, [const Color(0x887DD3FC), Colors.transparent]),
+      );
+      canvas.save();
+      canvas.translate(lx, ly);
+      canvas.rotate(sin(_time * 3.8) * 0.12 + (_lumaJoy > 0 ? sin(_time * 24) * 0.25 : 0));
+      final ls = 1.0 + sin(_time * 5.0) * 0.06 + (_lumaJoy > 0 ? 0.15 : 0);
+      canvas.scale(_facing * ls, ls);
+      _drawSprite(canvas, imgLuma!, 40, yOff: 20);
+      canvas.restore();
     }
 
     _drawPlayer(canvas);
@@ -926,7 +1143,6 @@ class SolaraFlameGame extends FlameGame {
         if (ch == 'X' && _crumbles.containsKey('$c,$r')) x += sin(_time * 55) * 3;
         final rect = Rect.fromLTWH(x, y, kTile + 0.5, kTile + 0.5);
 
-        // Soft 2.5D depth shadow behind floating blocks
         if (ch == 'B' || ch == 'Q' || ch == 'C' || ch == 'F' || ch == 'X' || ch == 'U') {
           canvas.drawRRect(
             RRect.fromRectAndRadius(Rect.fromLTWH(x + 6, y + 7, kTile, ch == 'F' ? 22 : kTile), const Radius.circular(7)),
@@ -935,13 +1151,17 @@ class SolaraFlameGame extends FlameGame {
         }
 
         if (ch == 'Q' && imgQBlock != null) {
-          canvas.drawImageRect(imgQBlock!, Rect.fromLTWH(0, 0, imgQBlock!.width.toDouble(), imgQBlock!.height.toDouble()), rect, p..filterQuality = FilterQuality.medium);
+          final pulse = sin(_time * 5 + c) * 1.2;
+          canvas.drawImageRect(
+            imgQBlock!,
+            Rect.fromLTWH(0, 0, imgQBlock!.width.toDouble(), imgQBlock!.height.toDouble()),
+            Rect.fromLTWH(x, y + pulse, kTile + 0.5, kTile + 0.5),
+            p..filterQuality = FilterQuality.medium,
+          );
         } else if (ch == 'U') {
           _drawBevelBox(canvas, rect, const Color(0xFF9C846E), const Color(0xFF6B5542), const Color(0xFF3E2F22));
         } else if (ch == 'G' || ch == 'O') {
-          // Body earth/stone
           _drawBevelBox(canvas, rect, ch == 'O' ? theme.brickLight : theme.bodyLight, ch == 'O' ? theme.brickDark : theme.bodyMain, theme.bodyDark, r: 0);
-          // Lush overhanging 3D top grass/gold cap!
           final capRect = Rect.fromLTWH(x, y, kTile + 0.5, 19);
           final capG = ui.Gradient.linear(Offset(x, y), Offset(x, y + 20), [theme.topLight, theme.topMain, theme.topDark], [0, 0.4, 1]);
           canvas.drawRect(Rect.fromLTWH(x, y + 14, kTile + 0.5, 10), Paint()..color = const Color(0x40000000));
@@ -972,7 +1192,6 @@ class SolaraFlameGame extends FlameGame {
             canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x - 2, y, kTile + 4, 22), const Radius.circular(6)), Paint()..shader = pg);
           }
         } else if (ch == 'S') {
-          // 3D bouncy spring pad
           canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + 6, y + kTile - 10, kTile - 12, 10), const Radius.circular(4)), Paint()..color = const Color(0xFF334155));
           canvas.drawLine(Offset(x + 12, y + kTile - 10), Offset(x + kTile - 12, y + kTile - 24), Paint()..color = const Color(0xFFE2E8F0)..strokeWidth = 5);
           canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(x + 2, y + kTile - 34, kTile - 4, 14), const Radius.circular(7)), Paint()..color = const Color(0xFFEF4444));
@@ -981,7 +1200,7 @@ class SolaraFlameGame extends FlameGame {
             final bx = x + i * (kTile / 3);
             final path = Path()
               ..moveTo(bx + 1, y + kTile)
-              ..lineTo(bx + kTile / 6, y + 12)
+              ..lineTo(bx + kTile / 6, y + 14)
               ..lineTo(bx + kTile / 3 - 1, y + kTile)
               ..close();
             canvas.drawPath(path, Paint()..color = const Color(0xFFEF4444));
@@ -1014,7 +1233,12 @@ class SolaraFlameGame extends FlameGame {
       final cx = level.checkpoint!.c * kTile + kTile / 2;
       final cy = (level.checkpoint!.r + 1) * kTile;
       canvas.drawRect(Rect.fromLTWH(cx - 4, cy - 82, 8, 82), Paint()..color = const Color(0xFF475569));
-      final flag = Path()..moveTo(cx + 4, cy - 80)..lineTo(cx + 46, cy - 64 + sin(_time * 6) * 3)..lineTo(cx + 4, cy - 46)..close();
+      final wave = sin(_time * 7) * 4;
+      final flag = Path()
+        ..moveTo(cx + 4, cy - 80)
+        ..quadraticBezierTo(cx + 26, cy - 72 + wave, cx + 48, cy - 64 - wave * 0.6)
+        ..lineTo(cx + 4, cy - 46)
+        ..close();
       canvas.drawPath(flag, Paint()..color = _cpLit ? const Color(0xFF2DD4BF) : const Color(0xFF94A3B8));
     }
     final gx = level.goalC * kTile;
@@ -1024,8 +1248,13 @@ class SolaraFlameGame extends FlameGame {
     canvas.drawRect(Rect.fromLTWH(gx + 26, gy - 118, 16, 118), Paint()..color = locked ? const Color(0xFF475569) : const Color(0xFFF59E0B));
     canvas.drawRect(Rect.fromLTWH(gx - 48, gy - 128, 96, 18), Paint()..color = locked ? const Color(0xFF94A3B8) : const Color(0xFFFEF08A));
     if (!locked) {
-      final g = ui.Gradient.radial(Offset(gx, gy - 62), 54, [Colors.white, const Color(0xFFFDE047), const Color(0x8014B8A6), Colors.transparent], [0, 0.45, 0.8, 1]);
-      canvas.drawCircle(Offset(gx, gy - 62), 54, Paint()..shader = g);
+      final g = ui.Gradient.radial(Offset(gx, gy - 62), 58, [Colors.white, const Color(0xFFFDE047), const Color(0x8814B8A6), Colors.transparent], [0, 0.42, 0.78, 1]);
+      canvas.drawCircle(Offset(gx, gy - 62), 58, Paint()..shader = g);
+      canvas.drawArc(
+        Rect.fromCenter(center: Offset(gx, gy - 62), width: 64, height: 82),
+        _time * 3.0, pi * 1.35, false,
+        Paint()..style = PaintingStyle.stroke..strokeWidth = 4..color = Colors.white70,
+      );
     }
   }
 
@@ -1037,6 +1266,10 @@ class SolaraFlameGame extends FlameGame {
       canvas.drawOval(Rect.fromCenter(center: Offset(c.x + 2, c.y + bob), width: rx * 2, height: 28), Paint()..color = const Color(0xFFB45309));
       final g = ui.Gradient.linear(Offset(c.x - rx, c.y - 14 + bob), Offset(c.x + rx, c.y + 14 + bob), [const Color(0xFFFFF9C4), const Color(0xFFFACC15), const Color(0xFFD97706)], [0, 0.45, 1]);
       canvas.drawOval(Rect.fromCenter(center: Offset(c.x, c.y + bob), width: rx * 2, height: 28), Paint()..shader = g);
+    }
+    for (final pc in _popCoins) {
+      final rx = max(3.0, 12 * cos(pc.life * 22).abs());
+      canvas.drawOval(Rect.fromCenter(center: Offset(pc.x, pc.y), width: rx * 2, height: 24), Paint()..color = const Color(0xFFFDE047));
     }
     for (final s in _stars) {
       if (s.collected) continue;
@@ -1057,17 +1290,35 @@ class SolaraFlameGame extends FlameGame {
 
   void _drawEnemies(Canvas canvas) {
     for (final e in _enemies) {
-      if (!e.alive) continue;
+      if (!e.alive) {
+        if (e.squish > 0) {
+          final img = e.type == 'beetle' ? imgBeetle : (e.type == 'bat' ? imgBat : imgPuff);
+          if (img != null) {
+            canvas.save();
+            canvas.translate(e.x, e.y);
+            canvas.scale(1.3, 0.25);
+            _drawSprite(canvas, img, 56, yOff: 2, paint: Paint()..color = Color.fromRGBO(255, 255, 255, (e.squish / 0.45).clamp(0.0, 1.0)));
+            canvas.restore();
+          }
+        }
+        continue;
+      }
       if (e.x < _camX - 90 || e.x > _camX + _viewW + 90) continue;
       if (e.type != 'bat') _drawShadow(canvas, e.x, e.y, 48);
-      final bob = (e.type == 'bat') ? 0.0 : sin(e.phase * 2.2).abs() * -5.0;
+
+      final hop = e.type == 'bat' ? 0.0 : sin(e.phase * 2.4).abs() * -7.0;
+      final rock = e.type == 'bat' ? sin(e.phase * 5.0) * 0.08 : sin(e.phase * 2.4) * 0.07;
+      final sqY = e.type == 'bat' ? (1.0 + sin(e.phase * 6.0) * 0.14) : (1.0 + sin(e.phase * 2.4) * 0.07);
+      final sqX = 1.0 / sqY;
+
       canvas.save();
-      canvas.translate(e.x, e.y + bob);
+      canvas.translate(e.x, e.y + hop);
+      canvas.rotate(rock);
       final facingFlip = (e.type == 'beetle') ? (e.vx >= 0 ? 1.0 : -1.0) : (e.vx >= 0 ? -1.0 : 1.0);
-      canvas.scale(facingFlip, 1.0 + sin(e.phase * 2.2) * 0.05);
+      canvas.scale(facingFlip * sqX, sqY);
       final img = e.type == 'beetle' ? imgBeetle : (e.type == 'bat' ? imgBat : imgPuff);
       if (img != null) {
-        _drawSprite(canvas, img, e.type == 'bat' ? 56 : e.type == 'beetle' ? 58 : 60, yOff: 4);
+        _drawSprite(canvas, img, e.type == 'bat' ? 54 : e.type == 'beetle' ? 58 : 58, yOff: 2);
       }
       canvas.restore();
     }
@@ -1075,60 +1326,76 @@ class SolaraFlameGame extends FlameGame {
 
   void _drawBoss(Canvas canvas) {
     final b = _boss!;
-    _drawShadow(canvas, b.x, b.y, 125);
+    _drawShadow(canvas, b.x, b.y, 128);
     if (b.telegraph > 0) {
       canvas.drawOval(
-        Rect.fromCenter(center: Offset(b.x, b.y - 2), width: 136 + sin(_time * 24) * 16, height: 24),
-        Paint()..style = PaintingStyle.stroke..strokeWidth = 4.5..color = const Color(0xCCEF4444),
+        Rect.fromCenter(center: Offset(b.x, b.y - 2), width: 142 + sin(_time * 22) * 18, height: 24),
+        Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCEF4444),
       );
     }
+    final breathe = sin(b.phase * 1.4) * 0.03;
+    final stompRock = sin(b.phase * 1.8) * 0.04;
     canvas.save();
-    canvas.translate(b.x, b.y);
-    canvas.scale((b.vx >= 0 ? -1.0 : 1.0) * b.sx, b.sy);
+    canvas.translate(b.x, b.y + sin(b.phase * 1.8).abs() * -5);
+    canvas.rotate(stompRock);
+    canvas.scale((b.vx >= 0 ? -1.0 : 1.0) * b.sx, b.sy + breathe);
     if (imgBoss != null) {
-      final flash = b.hurtTimer > 0 && (_time * 22).floor().isEven;
-      _drawSprite(canvas, imgBoss!, 164, yOff: 8, paint: flash ? (Paint()..colorFilter = const ColorFilter.mode(Colors.white, BlendMode.srcATop)) : null);
+      final flash = b.hurtTimer > 0 && (_time * 20).floor().isEven;
+      _drawSprite(canvas, imgBoss!, 162, yOff: 4, paint: flash ? (Paint()..colorFilter = const ColorFilter.mode(Colors.white, BlendMode.srcATop)) : null);
     }
     canvas.restore();
 
-    // Boss HP Bar
-    const bw = 112.0;
+    const bw = 118.0;
     canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.x - bw / 2, b.y - 182, bw, 13), const Radius.circular(6)), Paint()..color = const Color(0xCC0F172A));
     canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.x - bw / 2 + 2, b.y - 180, max(0, (bw - 4) * (b.hp / b.maxHp)), 9), const Radius.circular(4)), Paint()..color = const Color(0xFFEF4444));
   }
 
   void _drawPlayer(Canvas canvas) {
-    if (_invuln > 0 && (_time * 18).floor().isEven && !_dead) return;
-    _drawShadow(canvas, _px, _py, 52);
+    if (_invuln > 0 && (_time * 16).floor().isEven && !_dead) return;
+    _drawShadow(canvas, _px, _py, 50);
 
     if (_combo >= 5) {
-      final g = ui.Gradient.radial(Offset(_px, _py - 40), 56, [const Color(0x88FEF08A), const Color(0x33FB923C), Colors.transparent], [0, 0.55, 1]);
-      canvas.drawCircle(Offset(_px, _py - 40), 56, Paint()..shader = g);
+      final g = ui.Gradient.radial(Offset(_px, _py - 40), 54, [const Color(0x88FEF08A), const Color(0x33FB923C), Colors.transparent], [0, 0.55, 1]);
+      canvas.drawCircle(Offset(_px, _py - 40), 54, Paint()..shader = g);
     }
 
     ui.Image? sprite;
+    double bob = 0;
+    double tilt = 0;
+    double dynSqX = _sqX;
+    double dynSqY = _sqY;
+
     if (!_grounded) {
       sprite = imgSolJump;
-    } else if (_pvx.abs() > 24) {
-      sprite = imgSolRun;
+      tilt = (_pvy / 650.0).clamp(-0.14, 0.16);
+    } else if (_pvx.abs() > 18) {
+      // Energetic 4-beat animated stride bounce + subtle forward/back rock + push-off hop frame!
+      final strideWave = sin(_stridePhase);
+      bob = strideWave.abs() * -10.5;
+      tilt = 0.08 + sin(_stridePhase) * 0.09 + (_dashTimer > 0 ? 0.18 : 0);
+      dynSqY *= 1.0 + strideWave.abs() * 0.06 - (1.0 - strideWave.abs()) * 0.05;
+      dynSqX *= 1.0 / (1.0 + strideWave.abs() * 0.04);
+      sprite = (_pvx.abs() > 150 && strideWave.abs() > 0.88) ? imgSolJump : imgSolRun;
     } else {
+      // Gentle breathing idle animation
       sprite = imgSolIdle;
+      final breath = sin(_time * 3.4) * 0.032;
+      dynSqY *= 1.0 + breath;
+      dynSqX *= 1.0 - breath * 0.6;
+      tilt = sin(_time * 1.9) * 0.025;
     }
     if (sprite == null) return;
 
-    final bob = _grounded && _pvx.abs() > 24 ? sin(_animT * 2.2).abs() * -5.0 : 0.0;
-    final tilt = _dashTimer > 0 ? 0.24 : (_grounded ? (_pvx / 355.0).clamp(-1.0, 1.0) * 0.1 : (_pvy < 0 ? -0.05 : 0.08));
-
     final skin = kHeroSkins.firstWhere((s) => s.id == save.activeSkin, orElse: () => kHeroSkins.first);
     final paint = skin.tint != null
-        ? (Paint()..colorFilter = ColorFilter.mode(skin.tint!.withAlpha(70), BlendMode.srcATop))
+        ? (Paint()..colorFilter = ColorFilter.mode(skin.tint!.withAlpha(68), BlendMode.srcATop))
         : null;
 
     canvas.save();
     canvas.translate(_px, _py + bob);
-    canvas.scale(_facing * _sqX, _sqY);
+    canvas.scale(_facing * dynSqX, dynSqY);
     canvas.rotate(tilt);
-    _drawSprite(canvas, sprite, 84, yOff: 5, paint: paint);
+    _drawSprite(canvas, sprite, 80, yOff: 2, paint: paint);
     canvas.restore();
   }
 
