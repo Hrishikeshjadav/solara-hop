@@ -251,12 +251,16 @@ class HarisMarioGame extends FlameGame {
   Future<void> onLoad() async {
     await super.onLoad();
     final steps = <(String, Future<void> Function())>[
-      ('Loading Hari, Blaze Fox & Frost Cub...', () async {
+      ('Loading 8 original 3D heroes...', () async {
         spriteMap['sol_idle.png'] = await images.load('sol_idle.png');
         spriteMap['sol_run.png'] = await images.load('sol_run.png');
         spriteMap['sol_jump.png'] = await images.load('sol_jump.png');
         spriteMap['hero_blaze_fox.png'] = await images.load('hero_blaze_fox.png');
+        spriteMap['hero_terra_frog.png'] = await images.load('hero_terra_frog.png');
+        spriteMap['hero_volt_cat.png'] = await images.load('hero_volt_cat.png');
         spriteMap['hero_frost_cub.png'] = await images.load('hero_frost_cub.png');
+        spriteMap['hero_ember_dragon.png'] = await images.load('hero_ember_dragon.png');
+        spriteMap['hero_nova_paladin.png'] = await images.load('hero_nova_paladin.png');
       }),
       ('Loading Luma star guardian...', () async {
         spriteMap['luma_guide.png'] = await images.load('luma_guide.png');
@@ -893,32 +897,46 @@ class HarisMarioGame extends FlameGame {
     if (inBombPressed) { inBombPressed = false; _throwBomb(); }
 
     final dir = (inRight ? 1.0 : 0.0) - (inLeft ? 1.0 : 0.0);
+    final hw = _pw / 2;
 
-    // --- SNAPPY, JOYFUL MARIO SPEED + CHEST-UNLOCKED ACCELERATOR SPRINT ---
-    // Default walk/run speed is brisk & responsive (225 px/s = ~4.2 tiles/s).
-    // Accelerator Boots from Silver/Gold chests smoothly ramp up to 335 px/s!
-    final canBoost = _accelTime > 0 && inBoostHeld && dir != 0;
-    if (canBoost) {
-      _boostRamp = min(1.0, _boostRamp + dt * 2.2);
+    // Detect touching solid wall on left or right (for Mario Wall-Slide & Wall-Jump climbing!)
+    final midR1 = ((_py - _ph + 8) / kTile).floor();
+    final midR2 = ((_py - 8) / kTile).floor();
+    final wallLeft = _isSolid(((_px - hw - 3) / kTile).floor(), midR1) || _isSolid(((_px - hw - 3) / kTile).floor(), midR2);
+    final wallRight = _isSolid(((_px + hw + 3) / kTile).floor(), midR1) || _isSolid(((_px + hw + 3) / kTile).floor(), midR2);
+    final wallDir = (!_grounded && wallRight && !wallLeft)
+        ? 1.0
+        : (!_grounded && wallLeft && !wallRight)
+            ? -1.0
+            : 0.0;
+
+    // --- PROPER MARIO WALK + PERMANENT SPRINT + CHEST HYPER ACCELERATOR ---
+    // Normal Walk: 220 px/s (crisp, symmetric left & right, easy to aim!)
+    // Hold RUN/DASH anytime: Classic Mario Sprint 220 -> 310 px/s!
+    // Accelerator Boots from Silver/Gold chests: Hyper Sprint 310 -> 375 px/s!
+    final sprinting = inBoostHeld && dir != 0;
+    final hasAccel = _accelTime > 0;
+    if (sprinting) {
+      _boostRamp = min(1.0, _boostRamp + dt * (hasAccel ? 2.8 : 2.2));
     } else {
-      _boostRamp = max(0.0, _boostRamp - dt * 3.0);
+      _boostRamp = max(0.0, _boostRamp - dt * 3.4);
     }
-    final easedBoost = _boostRamp * _boostRamp * (3 - 2 * _boostRamp);
-    final baseWalk = 225.0 * userSpd * hero.speedMul;
-    final boostTop = 335.0 * userSpd * hero.speedMul;
-    final targetMaxSpd = baseWalk + (boostTop - baseWalk) * easedBoost;
+    final easedSprint = _boostRamp * _boostRamp * (3 - 2 * _boostRamp);
+    final baseWalk = 220.0 * userSpd * hero.speedMul;
+    final sprintTop = (hasAccel ? 375.0 : 310.0) * userSpd * hero.speedMul;
+    final targetMaxSpd = baseWalk + (sprintTop - baseWalk) * easedSprint;
 
-    // Crisp Air-Dash burst (also triggers Dash+Bomb Turbo Throw!)
+    // Crisp Air-Dash burst (also enables Dash+Bomb Turbo Throw!)
     if (inDashPressed) {
       inDashPressed = false;
       if (_dashCd <= 0 && (_airDash || _grounded)) {
-        _dashTimer = 0.20;
-        _dashCd = hero.id == 'luma' ? 0.52 : 0.78;
+        _dashTimer = 0.19;
+        _dashCd = (hero.id == 'luma' || hero.id == 'voltcat' || hero.id == 'emberdragon') ? 0.48 : 0.72;
         _airDash = false;
         _slamming = false;
         _facing = dir != 0 ? dir : _facing;
-        _pvx = _facing * (355.0 * userSpd);
-        _pvy = -30;
+        _pvx = _facing * ((hasAccel ? 395.0 : 345.0) * userSpd);
+        _pvy = -25;
         _sqX = 1.22; _sqY = 0.82;
         audio.playSfx('dash', volume: 0.44);
         _haptic('light');
@@ -928,18 +946,18 @@ class HarisMarioGame extends FlameGame {
 
     if (_dashTimer > 0) {
       _dashTimer -= dt;
-      _pvx *= (1.0 - dt * 1.5);
+      _pvx *= (1.0 - dt * 1.4);
       if (save.highParticles && _rng.nextDouble() < 0.45) _ghosts.add(_Ghost(_px, _py, _facing));
     } else {
-      // Responsive Mario acceleration & instant crisp turn-brake
-      final accel = _grounded ? 880.0 * (0.70 + 0.30 * fScale) : 640.0;
-      final decel = _grounded ? 1350.0 * fScale : 440.0;
-      final turnBrake = _grounded ? 2250.0 * fScale : 760.0;
+      // Crisp symmetric Left/Right acceleration & tight air-steering for climbing!
+      final accel = _grounded ? 1050.0 * (0.72 + 0.28 * fScale) : 900.0;
+      final decel = _grounded ? 1480.0 * fScale : 620.0;
+      final turnBrake = _grounded ? 2600.0 * fScale : 1500.0;
 
       if (dir != 0) {
         _facing = dir;
         final turning = _pvx != 0 && _pvx.sign != dir;
-        if (turning && _grounded && _pvx.abs() > 85 && _rng.nextDouble() < 0.32) {
+        if (turning && _grounded && _pvx.abs() > 85 && _rng.nextDouble() < 0.34) {
           _dust(_px - dir * 8, _py, 1, dirX: -dir);
         }
         _pvx += dir * (turning ? turnBrake : accel) * dt;
@@ -947,6 +965,9 @@ class HarisMarioGame extends FlameGame {
         if (_pvx.abs() > targetMaxSpd) {
           final excess = _pvx.abs() - targetMaxSpd;
           _pvx = _pvx.sign * (targetMaxSpd + max(0.0, excess - decel * dt));
+        }
+        if (sprinting && _grounded && save.highParticles && _rng.nextDouble() < 0.28) {
+          _dust(_px - dir * 14, _py, 1, dirX: -dir);
         }
       } else {
         if (_pvx.abs() <= decel * dt) {
@@ -957,16 +978,30 @@ class HarisMarioGame extends FlameGame {
       }
     }
 
-    // Crisp Mario variable jump + double jump (easily clears small & big pipes!)
+    // Crisp Mario variable jump + Sprint Jump bonus + Wall-Jump + Double Jump!
+    final frogBoost = hero.id == 'terrafrog' ? 35.0 : 0.0;
+    final sprintJumpBonus = _boostRamp * (hasAccel ? 60.0 : 35.0);
     if (_jumpBuf > 0) {
       if (_coyote > 0) {
-        _pvy = -685; _grounded = false; _coyote = 0; _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
+        _pvy = -(695.0 + sprintJumpBonus + frogBoost);
+        _grounded = false; _coyote = 0; _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
         _sqX = 0.84; _sqY = 1.19;
         audio.playSfx('jump', volume: 0.48);
         _haptic('light');
         _dust(_px, _py, 4);
+      } else if (wallDir != 0 && !_grounded) {
+        // Real Mario Wall-Jump! Pushes cleanly up & away so climbing tall walls/pipes is effortless!
+        _pvy = -665.0;
+        _pvx = -wallDir * (265.0 * userSpd);
+        _facing = -wallDir;
+        _jumpBuf = 0; _slamming = false; _jumpsLeft = 1; _airDash = true;
+        _sqX = 0.82; _sqY = 1.22;
+        audio.playSfx('jump', volume: 0.5);
+        _haptic('light');
+        _dust(_px + wallDir * hw, _py - 20, 4, dirX: -wallDir);
       } else if (_jumpsLeft > 0) {
-        _pvy = -620; _jumpsLeft--; _jumpBuf = 0; _slamming = false;
+        _pvy = -(625.0 + sprintJumpBonus * 0.5);
+        _jumpsLeft--; _jumpBuf = 0; _slamming = false;
         _sqX = 0.82; _sqY = 1.22;
         audio.playSfx('djump', volume: 0.48);
         _haptic('light');
@@ -981,7 +1016,8 @@ class HarisMarioGame extends FlameGame {
     }
 
     if (_dashTimer <= 0 && !_slamming) {
-      // Rate-independent variable jump height (releasing JUMP applies stronger gravity instead of killing velocity 120x/sec!)
+      // Smooth wall-slide damping when pushing into a wall while falling
+      final wallSliding = wallDir != 0 && dir == wallDir && _pvy > 0;
       double g = 1460.0;
       if (_pvy < 0) {
         if (!inJumpHeld && _pvy < -140) {
@@ -994,12 +1030,15 @@ class HarisMarioGame extends FlameGame {
       } else if (_pvy.abs() < 95) {
         g = 760.0;
       }
-      _pvy = min(690.0, _pvy + g * gScale * dt);
+      final maxFall = wallSliding ? 185.0 : 690.0;
+      _pvy = min(maxFall, _pvy + g * gScale * dt);
+      if (wallSliding && save.highParticles && _rng.nextDouble() < 0.16) {
+        _dust(_px + wallDir * hw, _py - 16, 1, dirX: -wallDir);
+      }
     }
 
     // Move X
     _px += _pvx * dt;
-    final hw = _pw / 2;
     _px = _px.clamp(hw, level.cols * kTile - hw);
     final topR = ((_py - _ph + 5) / kTile).floor();
     final botR = ((_py - 5) / kTile).floor();
@@ -1009,13 +1048,13 @@ class HarisMarioGame extends FlameGame {
         if (_isSolid(rc, r)) {
           final inBounds = r >= 0 && r < kLevelRows && rc >= 0 && rc < level.cols;
           final ch = inBounds ? level.grid[r][rc] : 'G';
-          if (inBounds && (_dashTimer > 0 || _boostRamp > 0.65) && (ch == 'C' || ch == 'K')) {
+          if (inBounds && (_dashTimer > 0 || (_boostRamp > 0.65 && hasAccel)) && (ch == 'C' || ch == 'K')) {
             _breakCrate(rc, r, bonus: ch == 'K' ? 4 : 2);
             continue;
           }
-          // Forgiving pipe/ledge lip hop so jumping over small & big tunnels never snags!
+          // Generous 20px pipe/ledge/stair lip hop so climbing never snags!
           final penY = _py - r * kTile;
-          if (inBounds && penY > 0 && penY <= 16 && !_isSolid(rc, r - 1) && _pvy >= -220) {
+          if (inBounds && penY > 0 && penY <= 20 && !_isSolid(rc, r - 1) && _pvy >= -280) {
             _py = r * kTile;
             _pvy = min(_pvy, 0);
             _grounded = true;
@@ -1033,12 +1072,12 @@ class HarisMarioGame extends FlameGame {
         if (_isSolid(lc, r)) {
           final inBounds = r >= 0 && r < kLevelRows && lc >= 0 && lc < level.cols;
           final ch = inBounds ? level.grid[r][lc] : 'G';
-          if (inBounds && (_dashTimer > 0 || _boostRamp > 0.65) && (ch == 'C' || ch == 'K')) {
+          if (inBounds && (_dashTimer > 0 || (_boostRamp > 0.65 && hasAccel)) && (ch == 'C' || ch == 'K')) {
             _breakCrate(lc, r, bonus: ch == 'K' ? 4 : 2);
             continue;
           }
           final penY = _py - r * kTile;
-          if (inBounds && penY > 0 && penY <= 16 && !_isSolid(lc, r - 1) && _pvy >= -220) {
+          if (inBounds && penY > 0 && penY <= 20 && !_isSolid(lc, r - 1) && _pvy >= -280) {
             _py = r * kTile;
             _pvy = min(_pvy, 0);
             _grounded = true;
@@ -1938,8 +1977,12 @@ class HarisMarioGame extends FlameGame {
 
     final targetH = switch (hero.id) {
       'blazefox' => 76.0,
+      'terrafrog' => 70.0,
+      'voltcat' => 76.0,
       'frostcub' => 72.0,
+      'emberdragon' => 78.0,
       'luma' => 62.0,
+      'novapaladin' => 82.0,
       _ => 80.0,
     };
 

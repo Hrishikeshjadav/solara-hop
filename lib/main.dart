@@ -527,7 +527,7 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '10 WORLDS  ·  100 LEVELS  ·  4 HEROES  ·  v3.1',
+                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v3.2',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
@@ -573,39 +573,37 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  // Distinct calm Welcome Screen (bg_1 Amber Canyon 3D) featuring Developer: HRISHIKESH & original 3D hero trio
+  // Distinct calm Welcome Screen (bg_4 Cloud Citadel 3D) featuring Developer: HRISHIKESH & 5 original 3D heroes
   Widget _buildWelcomeScreen() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _screen = _Screen.title),
       child: Container(
-        color: const Color(0xFF1F1209),
+        color: const Color(0xFF0A2242),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset('assets/images/bg_1.jpg', fit: BoxFit.cover),
-            // Warm cinematic dusk vignette for crisp legibility
+            Image.asset('assets/images/bg_4.jpg', fit: BoxFit.cover),
             Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
-                  colors: [Color(0x551A0F07), Color(0x77160C05), Color(0xBB0F0804)],
+                  colors: [Color(0x55081A36), Color(0x66061329), Color(0xB8040C1A)],
                 ),
               ),
             ),
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // Title & Prominent Developer Crest
                     const Text(
                       "HARI'S MARIO",
                       textAlign: TextAlign.center,
                       style: TextStyle(
-                        fontSize: 44,
+                        fontSize: 42,
                         height: 1.0,
                         fontWeight: FontWeight.w900,
                         color: Color(0xFFFEF08A),
@@ -616,11 +614,11 @@ class _GameScreenState extends State<GameScreen>
                         ],
                       ),
                     ),
-                    const SizedBox(height: 10),
+                    const SizedBox(height: 8),
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 6),
                       decoration: BoxDecoration(
-                        color: const Color(0xCC1B1108),
+                        color: const Color(0xCC09182D),
                         borderRadius: BorderRadius.circular(99),
                         border: Border.all(color: const Color(0xFFFBBF24), width: 1.8),
                         boxShadow: const [BoxShadow(color: Color(0x55FBBF24), blurRadius: 18)],
@@ -628,44 +626,56 @@ class _GameScreenState extends State<GameScreen>
                       child: const Text(
                         'Developer: HRISHIKESH',
                         style: TextStyle(
-                          fontSize: 16,
+                          fontSize: 15.5,
                           fontWeight: FontWeight.w900,
                           color: Color(0xFFFEF08A),
                           letterSpacing: 1.1,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 14),
-                    // Clean Original 3D Hero Trio (ZERO villains!)
+                    const SizedBox(height: 10),
                     Expanded(
                       child: AnimatedBuilder(
                         animation: _floatCtrl,
                         builder: (_, __) {
-                          final dy = (_floatCtrl.value - 0.5) * 10;
-                          return Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Transform.translate(
-                                offset: Offset(0, -dy * 0.8),
-                                child: Image.asset('assets/images/hero_blaze_fox.png', height: 145, fit: BoxFit.contain),
-                              ),
-                              const SizedBox(width: 24),
-                              Transform.translate(
-                                offset: Offset(0, dy),
-                                child: Image.asset('assets/images/sol_run.png', height: 175, fit: BoxFit.contain),
-                              ),
-                              const SizedBox(width: 24),
-                              Transform.translate(
-                                offset: Offset(0, -dy * 0.8),
-                                child: Image.asset('assets/images/hero_frost_cub.png', height: 140, fit: BoxFit.contain),
-                              ),
-                            ],
+                          final dy = (_floatCtrl.value - 0.5) * 9;
+                          return FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Transform.translate(
+                                  offset: Offset(0, -dy * 0.7),
+                                  child: Image.asset('assets/images/hero_frost_cub.png', height: 118, fit: BoxFit.contain),
+                                ),
+                                const SizedBox(width: 14),
+                                Transform.translate(
+                                  offset: Offset(0, dy * 0.8),
+                                  child: Image.asset('assets/images/hero_blaze_fox.png', height: 132, fit: BoxFit.contain),
+                                ),
+                                const SizedBox(width: 14),
+                                Transform.translate(
+                                  offset: Offset(0, -dy),
+                                  child: Image.asset('assets/images/sol_run.png', height: 162, fit: BoxFit.contain),
+                                ),
+                                const SizedBox(width: 14),
+                                Transform.translate(
+                                  offset: Offset(0, dy * 0.8),
+                                  child: Image.asset('assets/images/hero_volt_cat.png', height: 132, fit: BoxFit.contain),
+                                ),
+                                const SizedBox(width: 14),
+                                Transform.translate(
+                                  offset: Offset(0, -dy * 0.7),
+                                  child: Image.asset('assets/images/hero_nova_paladin.png', height: 136, fit: BoxFit.contain),
+                                ),
+                              ],
+                            ),
                           );
                         },
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     AnimatedBuilder(
                       animation: _floatCtrl,
                       builder: (_, __) => Transform.scale(
@@ -691,15 +701,15 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  // Distinct calm Main Menu Hub (bg_2 Crystal Grotto 3D waterfall)
+  // Distinct calm Main Menu Hub (bg_9 Astral Summit 3D celestial castle)
   Widget _buildTitleHub() {
     final hero = _activeHero;
     final totalStars = widget.save.stars.values.fold<int>(0, (a, b) => a + b);
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset('assets/images/bg_2.jpg', fit: BoxFit.cover),
-        Container(color: const Color(0x88061424)),
+        Image.asset('assets/images/bg_9.jpg', fit: BoxFit.cover),
+        Container(color: const Color(0x70060B1E)),
         SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
@@ -1172,12 +1182,12 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     SizedBox(width: 8 * s),
                     _padBtn(
-                      accelOn ? '⚡\nBOOST' : 'DASH',
-                      56 * s,
-                      accelOn ? const Color(0xCC0284C7) : const Color(0xB80D9488),
+                      accelOn ? '⚡\nHYPER' : 'RUN\nSPRINT',
+                      58 * s,
+                      accelOn ? const Color(0xCC0284C7) : const Color(0xC00D9488),
                       accelOn ? const Color(0xFFFEF08A) : const Color(0xFF99F6E4),
                       _btnDashPressed,
-                      fontSize: (accelOn ? 9.2 : 10.5) * s,
+                      fontSize: (accelOn ? 9.0 : 8.5) * s,
                       onDown: () {
                         _game.pressDash();
                         setState(() => _btnDashPressed = true);
@@ -1434,11 +1444,11 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  // 4 Original 3D Hero Characters (Zero reused villains!)
+  // 8 Original 3D Hero Characters (Zero reused villains!)
   Widget _buildHeroesShop() {
     return _modalShell(
-      title: 'Playable Heroes (4 Original 3D Heroes)',
-      maxWidth: 700,
+      title: 'Playable Heroes (8 Original 3D Heroes)',
+      maxWidth: 780,
       maxHeight: 330,
       onClose: () => setState(() => _screen = _Screen.title),
       headerRight: _pill(Text('● ${widget.save.coins}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: Color(0xFFFDE047)))),
@@ -2105,8 +2115,8 @@ class _MultiTouchDpad extends StatefulWidget {
 class _MultiTouchDpadState extends State<_MultiTouchDpad> {
   final Map<int, Offset> _pointers = {};
 
-  double get _width => 148 * widget.scale;
-  double get _height => 68 * widget.scale;
+  double get _width => 164 * widget.scale;
+  double get _height => 76 * widget.scale;
 
   void _emit() {
     bool l = false, r = false;

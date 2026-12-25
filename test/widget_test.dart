@@ -76,11 +76,11 @@ void main() {
     expect(l50.difficultyFactor, lessThan(l100.difficultyFactor));
   });
 
-  test('4 original 3D heroes (zero reused villains) and 10 unique biome villain crews exist', () {
+  test('8 original 3D heroes (zero reused villains) and 10 unique biome villain crews exist', () {
     const enemyAssets = {'enemy_puff.png', 'enemy_beetle.png', 'enemy_bat.png', 'boss_titan.png'};
-    expect(kPlayableHeroes.length, 4);
-    expect(kPlayableHeroes.map((h) => h.id).toSet().length, 4);
-    expect(kPlayableHeroes.map((h) => h.idleAsset).toSet().length, 4);
+    expect(kPlayableHeroes.length, 8);
+    expect(kPlayableHeroes.map((h) => h.id).toSet().length, 8);
+    expect(kPlayableHeroes.map((h) => h.idleAsset).toSet().length, 8);
     expect(kPlayableHeroes.any((h) => enemyAssets.contains(h.idleAsset)), isFalse);
     expect(kPlayableHeroes.first.cost, 0);
 
