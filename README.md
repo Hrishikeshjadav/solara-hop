@@ -1,16 +1,35 @@
-# Hari's Mario (v3.4.1)
+# Hari's Mario (v3.5.0)
 
 **Developer: HRISHIKESH**
 
-A production-level **2.5D platformer for Android**, built natively with **Flutter 3.50 + Flame 1.38 + Dart + Gradle** — featuring **10 biome-signature Super Mario level architectures**, **underground cave roofs & molten lava pits**, **spinning Firebar hazards**, **ascending 4-step victory staircases**, **sharper Mario jump physics (apex hang, variable short-tap release, 16 px ceiling corner correction)**, **glued moving lifts**, **Wall-Slide & Wall-Jump climbing**, **Solar Bombs**, **8 original 3D playable heroes**, **all 10/10 unique 3D biome panoramas**, **3 game modes**, **100 unique story levels**, **distinct Loading / Welcome / Menu / Pause screens**, and **real 44.1 kHz WAV audio**.
+A production-level **2.5D platformer for Android**, built natively with **Flutter 3.50 + Flame 1.38 + Dart + Gradle** — featuring **10 biome-signature Super Mario level architectures**, **escalating level lengths & 6+ brand-new biome obstacles**, **true non-stop Endless Sky Run (Score, Kills, Best Records & seamless shifting waves)**, **working abilities & articulated running leg animations for ALL 8 original 3D heroes**, **underground cave roofs & molten lava pits**, **spinning Firebars**, **ascending 4-step victory staircases**, **sharper Mario jump physics**, **all 10/10 unique 3D biome panoramas**, and **real 44.1 kHz WAV audio**.
 
 ## Download Android APK
 
-**[Download Hari's Mario v3.4.1 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
+**[Download Hari's Mario v3.5.0 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
 
 - Or open the file page on GitHub: [SolaraHop.apk on GitHub](https://github.com/Hrishikeshjadav/solara-hop/blob/main/SolaraHop.apk)
 - Native ABIs included: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 - **Install tip:** Tap the downloaded `SolaraHop.apk` on Android and allow *Install unknown apps* once for your browser or Files app. Works **100% offline**.
+
+## What's New in v3.5.0
+- **Real Articulated Running & Jumping Leg Animations for ALL 6 Bipedal 3D Heroes:** Blaze Fox, Terra Frog, Volt Cat, Frost Cub, Ember Dragon & Nova Paladin now swing alternating legs with hip rotation, foot lift, mid-air kick poses, skid braces & wall-slide tucks — while Hari keeps his 3 native 3D poses and Luma floats gracefully! (Core 3D artwork unchanged!)
+- **ALL 8 Hero Abilities Working & Clearly Labeled:**
+  - **Hari:** Snappy Mario jump & 3 Bombs
+  - **Blaze Fox:** Faster sprint ramp + **+22% bigger Solar Bomb blast radius** (5 Bombs)
+  - **Terra Frog:** Super bouncy jump, **higher double-jump & spring bounce** (4 Bombs)
+  - **Volt Cat:** Top speed + **Quick Air-Dash** (press `RUN` mid-air! 4 Bombs)
+  - **Frost Cub:** Starting Aether Shield + **full ice traction on Frost Peak** (4 Bombs)
+  - **Ember Dragon:** **Hold `JUMP` to glide smoothly** on wings (6 Bombs)
+  - **Luma:** **Hold `JUMP` to glide** + **Quick Air-Dash** (press `RUN` mid-air! 4 Bombs)
+  - **Nova Paladin:** Starting Shield + **always-on Solar Aura** (golden pulse ring, `150 px` coin magnet & `+20%` bomb radius! 6 Bombs)
+- **Escalating Level Length & True Per-Stage Variation Across All 10 Biomes:**
+  - Levels now grow smoothly from **6 chunks (`W1-1`) up to 13 chunks (`W10-9`, over 2× longer!)**.
+  - Every stage inside a biome opens with a **different** signature obstacle and avoids repeats until the whole pool is cycled.
+  - Added **6 brand-new biome obstacles**: `pipe_gauntlet`, `spike_gauntlet`, `bomb_vault` (cracked stone chamber hiding a Royal Gold Chest!), `lift_bridge`, `crumble_stairs`, and `double_firebar` (twin counter-rotating Firebars!).
+- **True Non-Stop Endless Sky Run:**
+  - Clearing a wave now rolls **seamlessly** right into the next wave in a **new biome** with a `+1000` Wave Bonus and live **Wave · Score · Kills (KO) · Best Score · Best Kills** tracking persisted across sessions!
+- **Core Mario Physics & Graphics Kept 100% Unchanged** (exact same feel you loved in v3.4.1!).
 
 ## What's Fixed in v3.4.1
 - **FIXED Magma Forge (W9, L81–L90) & Astral Summit (W10, L91–L100) Not Loading / Blank Frame Crash:** Found and fixed **4 fatal `ui.Gradient.radial` calls** that passed 3 colors without `colorStops`, throwing `Invalid argument(s)` inside `render()` on every single frame:

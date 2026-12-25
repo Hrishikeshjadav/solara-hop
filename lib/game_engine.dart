@@ -32,6 +32,10 @@ class HudSnapshot {
   final int combo;
   final double comboRatio;
   final bool isBoss;
+  final int kills;
+  final int bestWave;
+  final int bestScore;
+  final int bestKills;
 
   const HudSnapshot({
     required this.levelNum,
@@ -54,6 +58,10 @@ class HudSnapshot {
     required this.combo,
     required this.comboRatio,
     required this.isBoss,
+    this.kills = 0,
+    this.bestWave = 0,
+    this.bestScore = 0,
+    this.bestKills = 0,
   });
 }
 
@@ -66,7 +74,8 @@ class ClearResult {
   final double time;
   final int score;
   final bool medalEarned;
-  const ClearResult(this.level, this.mode, this.stars, this.coins, this.chests, this.time, this.score, this.medalEarned);
+  final int kills;
+  const ClearResult(this.level, this.mode, this.stars, this.coins, this.chests, this.time, this.score, this.medalEarned, {this.kills = 0});
 }
 
 class _Coin {
@@ -171,6 +180,7 @@ class HarisMarioGame extends FlameGame {
   final VoidCallback onGameOver;
   final void Function(double progress, String label)? onLoadProgress;
   final VoidCallback? onAssetsReady;
+  final void Function(int wave, int worldIdx, String title)? onEndlessWave;
 
   HarisMarioGame({
     required this.save,
@@ -180,6 +190,7 @@ class HarisMarioGame extends FlameGame {
     required this.onGameOver,
     this.onLoadProgress,
     this.onAssetsReady,
+    this.onEndlessWave,
   });
 
   // Preloaded real 3D studio sprites mapped by filename
@@ -204,6 +215,8 @@ class HarisMarioGame extends FlameGame {
   double _px = 0, _py = 0, _pvx = 0, _pvy = 0;
   final double _pw = 34, _ph = 46;
   double _facing = 1, _coyote = 0, _jumpBuf = 0, _dashTimer = 0;
+  double _airDashCd = 0;
+  bool _airDashReady = true, _prevBoostHeld = false;
   double _sqX = 1, _sqY = 1, _stridePhase = 0, _stepDustTimer = 0;
   double _invuln = 0, _deathTimer = 0;
   int _jumpsLeft = 1;
@@ -231,7 +244,7 @@ class HarisMarioGame extends FlameGame {
   bool inBoostHeld = false, inBombPressed = false;
 
   // Progression state
-  int _lives = 5, _score = 0, _lvlCoins = 0, _lvlChests = 0, _combo = 0;
+  int _lives = 5, _score = 0, _runKills = 0, _lvlCoins = 0, _lvlChests = 0, _combo = 0;
   double _comboTimer = 0;
   List<bool> _lvlStars = [false, false, false];
   bool _bossDefeated = false;
@@ -343,7 +356,7 @@ class HarisMarioGame extends FlameGame {
     if (save.screenShake) _shake = max(_shake, amount);
   }
 
-  void loadLevel(int num, {bool demo = false, GameMode newMode = GameMode.story, int wave = 1}) {
+  void loadLevel(int num, {bool demo = false, GameMode newMode = GameMode.story, int wave = 1, bool preserveEndlessRun = false}) {
     clearInputs();
     mode = newMode;
     endlessWave = wave;
@@ -380,13 +393,20 @@ class HarisMarioGame extends FlameGame {
     _ghosts.clear();
 
     final hero = activeHero;
-    _shield = hero.startShield;
-    _bombs = hero.startBombs;
     _maxBombs = max(6, hero.startBombs + 2);
+    if (!preserveEndlessRun) {
+      _shield = hero.startShield;
+      _bombs = hero.startBombs;
+      _accelTime = 0;
+    } else {
+      _bombs = min(_maxBombs, _bombs + 1);
+    }
     _bombRegen = 0;
     _bombCd = 0;
-    _accelTime = 0;
     _boostRamp = 0;
+    _airDashCd = 0;
+    _airDashReady = true;
+    _prevBoostHeld = false;
 
     _px = level.spawnC * kTile;
     _py = level.spawnR * kTile;
@@ -493,6 +513,7 @@ class HarisMarioGame extends FlameGame {
       if (mode != GameMode.endless || wave == 1) {
         _lives = save.startingLives;
         _score = 0;
+        _runKills = 0;
       }
       audio.startMusic();
       _emitHud();
@@ -579,7 +600,9 @@ class HarisMarioGame extends FlameGame {
   }
 
   void _explodeBomb(double x, double y, bool turbo) {
-    final radius = turbo ? 145.0 : 108.0;
+    final hero = activeHero;
+    final perkMul = hero.id == 'blazefox' ? 1.22 : (hero.id == 'novapaladin' ? 1.20 : 1.0);
+    final radius = (turbo ? 145.0 : 108.0) * perkMul;
     _addShake(turbo ? 10 : 7.5);
     _flash = max(_flash, turbo ? 0.24 : 0.14);
     audio.playSfx('bomb_boom', volume: 0.72);
@@ -674,9 +697,15 @@ class HarisMarioGame extends FlameGame {
     if (b.hp <= 0) {
       b.alive = false;
       _bossDefeated = true;
+      _runKills++;
+      save.enemiesDefeated++;
       _flash = 0.42;
       _score += 1500;
       save.coins += 50;
+      if (mode == GameMode.endless) {
+        if (_runKills > save.endlessBestKills) save.endlessBestKills = _runKills;
+        if (_score > save.endlessBestScore) save.endlessBestScore = _score;
+      }
       audio.playSfx('star', volume: 0.75);
       _pops.add(_Popup(b.x, b.y - 102, 'PORTAL OPEN! +50', const Color(0xFFFDE047), scale: 1.4));
     }
@@ -890,7 +919,7 @@ class HarisMarioGame extends FlameGame {
   void _stepPhysics(double dt) {
     final hero = activeHero;
     final gScale = theme.gravityScale * hero.gravityMul;
-    final fScale = theme.frictionScale;
+    final fScale = hero.id == 'frostcub' ? max(1.0, theme.frictionScale) : theme.frictionScale;
     final userSpd = save.speedScale;
 
     for (final mp in _lifts) {
@@ -945,6 +974,13 @@ class HarisMarioGame extends FlameGame {
         if (_lives <= 0) {
           isPlaying = false;
           audio.stopMusic();
+          if (mode == GameMode.endless) {
+            if (endlessWave > save.endlessBest) save.endlessBest = endlessWave;
+            if (_score > save.endlessBestScore) save.endlessBestScore = _score;
+            if (_runKills > save.endlessBestKills) save.endlessBestKills = _runKills;
+            save.totalScore += _score;
+            save.persist();
+          }
           onGameOver();
         } else {
           _px = _respX; _py = _respY; _pvx = 0; _pvy = 0;
@@ -958,6 +994,10 @@ class HarisMarioGame extends FlameGame {
     _coyote = max(0, _coyote - dt);
     _jumpBuf = max(0, _jumpBuf - dt);
     _invuln = max(0, _invuln - dt);
+    _airDashCd = max(0, _airDashCd - dt);
+
+    final boostJustPressed = inBoostHeld && !_prevBoostHeld;
+    _prevBoostHeld = inBoostHeld;
 
     if (inJumpPressed) { _jumpBuf = 0.18; inJumpPressed = false; }
     if (inBombPressed) { inBombPressed = false; _throwBomb(); }
@@ -976,6 +1016,24 @@ class HarisMarioGame extends FlameGame {
             ? -1.0
             : 0.0;
 
+    if (_grounded || wallDir != 0) _airDashReady = true;
+
+    // Quick Air-Dash perk ONLY for Volt Cat & Luma (keeps standard Mario sprint calm for everyone else!)
+    if (boostJustPressed && !_grounded && _airDashReady && _airDashCd <= 0 && (hero.id == 'voltcat' || hero.id == 'luma')) {
+      _dashTimer = 0.16;
+      _airDashCd = 1.05;
+      _airDashReady = false;
+      _slamming = false;
+      final d = dir != 0 ? dir : _facing;
+      _facing = d;
+      _pvx = d * (375.0 * userSpd * hero.speedMul);
+      _pvy = min(_pvy, 0.0) * 0.12;
+      audio.playSfx('dash', volume: 0.55);
+      _haptic('light');
+      _burst(_px, _py - 28, hero.glow, 10, spd: 180, grav: 40);
+      _pops.add(_Popup(_px, _py - 60, 'AIR DASH!', hero.glow, scale: 1.05));
+    }
+
     // --- PROPER, CALM, CONTROLLED MARIO WALK + SMOOTH SPRINT + CHEST HYPER ---
     // Normal Walk: 148 px/s (~2.7 tiles/s) with gentle progressive accel so quick taps give surgical nudges!
     // Hold RUN / SPRINT anytime: smooth ramp 148 -> 235 px/s (NO explosive rocket launch!).
@@ -983,7 +1041,8 @@ class HarisMarioGame extends FlameGame {
     final sprinting = inBoostHeld && dir != 0;
     final hasAccel = _accelTime > 0;
     if (sprinting) {
-      _boostRamp = min(1.0, _boostRamp + dt * (hasAccel ? 2.0 : 1.7));
+      final rampRate = (hasAccel ? 2.0 : 1.7) * (hero.id == 'blazefox' ? 1.35 : 1.0);
+      _boostRamp = min(1.0, _boostRamp + dt * rampRate);
     } else {
       _boostRamp = max(0.0, _boostRamp - dt * 2.8);
     }
@@ -998,7 +1057,7 @@ class HarisMarioGame extends FlameGame {
     if (_dashTimer > 0) {
       _dashTimer -= dt;
       _pvx *= (1.0 - dt * 2.0);
-      if (save.highParticles && _rng.nextDouble() < 0.45) _ghosts.add(_Ghost(_px, _py, _facing));
+      if (save.highParticles && _rng.nextDouble() < 0.65) _ghosts.add(_Ghost(_px, _py, _facing));
     } else {
       // Progressive, forgiving Mario acceleration (never shoots off instantly!)
       final accel = _grounded ? 460.0 * (0.72 + 0.28 * fScale) : 390.0;
@@ -1043,7 +1102,7 @@ class HarisMarioGame extends FlameGame {
         _dust(_px, _py, 4);
       } else if (wallDir != 0 && !_grounded) {
         // Smooth Mario Wall-Jump! Pushes cleanly up & away for climbing tall walls/pipes!
-        _pvy = -650.0;
+        _pvy = -(650.0 + (hero.id == 'terrafrog' ? 28.0 : 0.0));
         _pvx = -wallDir * (195.0 * userSpd);
         _facing = -wallDir;
         _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
@@ -1052,7 +1111,7 @@ class HarisMarioGame extends FlameGame {
         _haptic('light');
         _dust(_px + wallDir * hw, _py - 20, 4, dirX: -wallDir);
       } else if (_jumpsLeft > 0) {
-        _pvy = -(615.0 + sprintJumpBonus * 0.5);
+        _pvy = -(615.0 + sprintJumpBonus * 0.5 + (hero.id == 'terrafrog' ? 34.0 : 0.0));
         _jumpsLeft--; _jumpBuf = 0; _slamming = false;
         _sqX = 0.76; _sqY = 1.28;
         audio.playSfx('djump', volume: 0.48);
@@ -1082,10 +1141,19 @@ class HarisMarioGame extends FlameGame {
       } else if (_pvy.abs() < 90) {
         g = 740.0;
       }
-      final maxFall = wallSliding ? 165.0 : 660.0;
+      // Floaty wings / starlight glide perk for Ember Dragon & Luma while holding JUMP!
+      final gliding = !wallSliding && _pvy > 0 && inJumpHeld && (hero.id == 'emberdragon' || hero.id == 'luma');
+      final maxFall = wallSliding
+          ? 165.0
+          : gliding
+              ? (hero.id == 'luma' ? 185.0 : 215.0)
+              : 660.0;
       _pvy = min(maxFall, _pvy + g * gScale * dt);
       if (wallSliding && save.highParticles && _rng.nextDouble() < 0.18) {
         _dust(_px + wallDir * hw, _py - 16, 1, dirX: -wallDir);
+      }
+      if (gliding && save.highParticles && _rng.nextDouble() < 0.16) {
+        _parts.add(_Particle(_px + (_rng.nextDouble() - 0.5) * 24, _py - 18, (_rng.nextDouble() - 0.5) * 20, 12, 2.4, 0.28, 10, hero.glow));
       }
     }
 
@@ -1244,7 +1312,8 @@ class HarisMarioGame extends FlameGame {
     if (br >= 0 && br < kLevelRows && bc >= 0 && bc < level.cols) {
       final ch = level.grid[br][bc];
       if (ch == 'S' && _pvy >= -40) {
-        _pvy = _slamming ? -920 : -830; _grounded = false; _slamming = false; _jumpsLeft = 1;
+        final frogSpring = hero.id == 'terrafrog' ? 85.0 : 0.0;
+        _pvy = (_slamming ? -920 : -830) - frogSpring; _grounded = false; _slamming = false; _jumpsLeft = 1;
         _sqX = 0.8; _sqY = 1.24;
         audio.playSfx('spring', volume: 0.6);
         _haptic('medium');
@@ -1310,8 +1379,8 @@ class HarisMarioGame extends FlameGame {
       }
     }
 
-    // Coins (auto-magnet during Fever or Accelerator Boost!)
-    final fever = _combo >= 5 || _boostRamp > 0.5;
+    // Coins (auto-magnet during Fever, Accelerator Boost, or Nova Paladin's Solar Aura!)
+    final fever = _combo >= 5 || _boostRamp > 0.5 || hero.id == 'novapaladin';
     final mag = fever ? 150.0 : 34.0;
     for (final c in _coins) {
       if (c.collected) continue;
@@ -1454,6 +1523,7 @@ class HarisMarioGame extends FlameGame {
   void _defeatEnemy(_Enemy e) {
     e.alive = false;
     e.squish = 0.45;
+    _runKills++;
     save.enemiesDefeated++;
     _hitstop = 0.03;
     _addShake(3.8);
@@ -1461,6 +1531,10 @@ class HarisMarioGame extends FlameGame {
     _haptic('medium');
     _burst(e.x, e.y - 18, theme.accent, 12, spd: 210, grav: 300);
     _bumpCombo(100, e.x, e.y - 36, 'POW!');
+    if (mode == GameMode.endless) {
+      if (_runKills > save.endlessBestKills) save.endlessBestKills = _runKills;
+      if (_score > save.endlessBestScore) save.endlessBestScore = _score;
+    }
   }
 
   void _killPlayer({bool ignoreShield = false}) {
@@ -1485,11 +1559,30 @@ class HarisMarioGame extends FlameGame {
 
   void _completeLevel() {
     clearInputs();
+    final stCount = max(1, _lvlStars.where((e) => e).length);
+    final bonus = stCount * 200 + (_runTime < level.parTime ? 300 : 0);
+
+    // True non-stop Endless Sky Run: award wave bonus, save records, and roll right into Wave + 1!
+    if (mode == GameMode.endless) {
+      audio.playSfx('star', volume: 0.72);
+      _haptic('medium');
+      _score += bonus + 1000 + endlessWave * 200;
+      save.coins += stCount * 10 + 15;
+      final nextWave = endlessWave + 1;
+      if (nextWave > save.endlessBest) save.endlessBest = nextWave;
+      if (_score > save.endlessBestScore) save.endlessBestScore = _score;
+      if (_runKills > save.endlessBestKills) save.endlessBestKills = _runKills;
+      save.persist();
+      loadLevel(1, newMode: GameMode.endless, wave: nextWave, preserveEndlessRun: true);
+      _pops.add(_Popup(_px, _py - 68, 'WAVE $nextWave! +${1000 + (nextWave - 1) * 200}', const Color(0xFFFEF08A), scale: 1.3));
+      onEndlessWave?.call(nextWave, level.worldIdx, level.title);
+      return;
+    }
+
     isPlaying = false;
     audio.stopMusic();
     audio.playSfx('clear', volume: 0.7);
     _haptic('heavy');
-    final stCount = max(1, _lvlStars.where((e) => e).length);
     bool medal = false;
 
     if (mode == GameMode.story) {
@@ -1503,17 +1596,13 @@ class HarisMarioGame extends FlameGame {
       medal = true;
       save.timeAttackMedals++;
       save.coins += 25;
-    } else if (mode == GameMode.endless) {
-      _score += endlessWave * 200;
-      if (endlessWave > save.endlessBest) save.endlessBest = endlessWave;
     }
 
-    final bonus = stCount * 200 + (_runTime < level.parTime ? 300 : 0);
     _score += bonus;
     save.totalScore += _score;
     save.coins += stCount * 10;
     save.persist();
-    onClear(ClearResult(level, mode, stCount, _lvlCoins, _lvlChests, _runTime, _score, medal));
+    onClear(ClearResult(level, mode, stCount, _lvlCoins, _lvlChests, _runTime, _score, medal, kills: _runKills));
   }
 
   void _emitHud() {
@@ -1526,6 +1615,10 @@ class HarisMarioGame extends FlameGame {
       accelTime: _accelTime, hasShield: _shield, fps: _fpsSmooth,
       stars: List<bool>.from(_lvlStars), combo: _combo,
       comboRatio: (_comboTimer / 3.2).clamp(0.0, 1.0), isBoss: level.isBoss,
+      kills: _runKills,
+      bestWave: max(save.endlessBest, mode == GameMode.endless ? endlessWave : 0),
+      bestScore: max(save.endlessBestScore, mode == GameMode.endless ? _score : 0),
+      bestKills: max(save.endlessBestKills, mode == GameMode.endless ? _runKills : 0),
     ));
   }
 
@@ -2228,6 +2321,15 @@ class HarisMarioGame extends FlameGame {
       canvas.drawCircle(Offset(_px - _facing * 26, _py - 36 + wave), 14, Paint()..shader = ui.Gradient.radial(Offset(_px - _facing * 26, _py - 36 + wave), 14, [const Color(0x88FB923C), Colors.transparent]));
     }
 
+    // Nova Paladin's active Solar Aura golden pulse ring!
+    if (hero.id == 'novapaladin') {
+      final pulse = 44.0 + sin(_time * 4.5) * 6.0;
+      canvas.drawCircle(
+        Offset(_px, _py - 34), pulse,
+        Paint()..style = PaintingStyle.stroke..strokeWidth = 2.0..color = const Color(0x66FDE047),
+      );
+    }
+
     canvas.save();
     canvas.translate(_px, _py + bob);
     canvas.scale(_facing * (hero.flipDefault ? -1 : 1) * dynSqX, dynSqY);
@@ -2240,7 +2342,7 @@ class HarisMarioGame extends FlameGame {
       ]));
     }
     canvas.rotate(tilt);
-    _drawSprite(canvas, sprite, targetH, yOff: 2, paint: paint);
+    _drawArticulatedHero(canvas, hero.id, sprite, targetH, yOff: 2, paint: paint);
     canvas.restore();
 
     // Animated hero-specific secondary visual in front of sprite!
@@ -2278,6 +2380,89 @@ class HarisMarioGame extends FlameGame {
         Paint()..style = PaintingStyle.stroke..strokeWidth = 3.2..color = const Color(0xCC4ADE80),
       );
     }
+  }
+
+  /// Pixel-accurate articulated leg rig for all 6 bipedal single-PNG 3D heroes
+  /// (keeps original 3D artwork 100% crisp while giving real alternating leg strides!).
+  void _drawArticulatedHero(
+    Canvas canvas,
+    String heroId,
+    ui.Image img,
+    double targetH, {
+    double yOff = 0,
+    Paint? paint,
+  }) {
+    // Pixel-verified (hipY, splitX, leftHipX, rightHipX) measured at zero-alpha troughs
+    final cfg = switch (heroId) {
+      'blazefox' => (0.87, 0.62, 0.52, 0.74),
+      'terrafrog' => (0.77, 0.57, 0.34, 0.72),
+      'voltcat' => (0.74, 0.56, 0.38, 0.70),
+      'frostcub' => (0.86, 0.51, 0.36, 0.66),
+      'emberdragon' => (0.86, 0.55, 0.42, 0.74),
+      'novapaladin' => (0.84, 0.64, 0.51, 0.79),
+      _ => null,
+    };
+
+    // Hari (3 native 3D poses), Luma (floating star guardian), or idle stand: draw seamlessly!
+    if (cfg == null || (_grounded && !_skidding && _pvx.abs() <= 14 && !_dead)) {
+      _drawSprite(canvas, img, targetH, yOff: yOff, paint: paint);
+      return;
+    }
+
+    final (hipY, splitX, lHipX, rHipX) = cfg;
+    final iw = img.width.toDouble();
+    final ih = img.height.toDouble();
+    final asp = iw / ih;
+    final w = targetH * asp;
+    final leftX = -w / 2;
+    final topY = -targetH + yOff;
+    final pnt = (paint ?? Paint())..filterQuality = FilterQuality.medium;
+
+    // Compute per-leg swing angle, lift, and horizontal stride offset
+    double lRot = 0, rRot = 0, lDx = 0, rDx = 0, lDy = 0, rDy = 0;
+    if (_wallSlideDir != 0) {
+      lRot = -0.35; rRot = 0.25; lDy = -3.0; rDy = 1.0;
+    } else if (!_grounded) {
+      // Dynamic mid-air kick pose!
+      if (_pvy < -60) {
+        lRot = -0.52; rRot = 0.42; lDx = -2.5; rDx = 3.5; lDy = 1.5; rDy = -4.5;
+      } else {
+        lRot = -0.36; rRot = 0.38; lDx = -2.0; rDx = 2.5; lDy = -1.5; rDy = -2.5;
+      }
+    } else if (_skidding) {
+      lRot = -0.30; rRot = 0.36; lDx = -2.0; rDx = 4.0;
+    } else {
+      // Smooth alternating running/sprinting leg cycle synced to _stridePhase!
+      final spd = (_pvx.abs() / 160.0).clamp(0.45, 1.45);
+      final s = sin(_stridePhase * 1.45);
+      lRot = -s * 0.46 * spd;
+      rRot = s * 0.46 * spd;
+      lDx = s * 4.8 * spd;
+      rDx = -s * 4.8 * spd;
+      lDy = -max(0.0, s) * 6.0 * spd;
+      rDy = -max(0.0, -s) * 6.0 * spd;
+    }
+
+    void drawLeg(double srcX0, double srcX1, double pivotFracX, double rot, double dx, double dy) {
+      final src = Rect.fromLTRB(srcX0 * iw, (hipY - 0.025) * ih, srcX1 * iw, ih);
+      final dst = Rect.fromLTRB(leftX + srcX0 * w, topY + (hipY - 0.025) * targetH, leftX + srcX1 * w, topY + targetH);
+      final pivX = leftX + pivotFracX * w;
+      final pivY = topY + hipY * targetH;
+      canvas.save();
+      canvas.translate(pivX + dx, pivY + dy);
+      canvas.rotate(rot);
+      canvas.translate(-pivX, -pivY);
+      canvas.drawImageRect(img, src, dst, pnt);
+      canvas.restore();
+    }
+
+    // Back leg behind, then front leg, then seamless upper body on top (zero seam gap!)
+    drawLeg(0.0, splitX, lHipX, lRot, lDx, lDy);
+    drawLeg(splitX, 1.0, rHipX, rRot, rDx, rDy);
+
+    final bodySrc = Rect.fromLTRB(0, 0, iw, (hipY + 0.028) * ih);
+    final bodyDst = Rect.fromLTRB(leftX, topY, leftX + w, topY + (hipY + 0.028) * targetH);
+    canvas.drawImageRect(img, bodySrc, bodyDst, pnt);
   }
 
   void _drawParticles(Canvas canvas) {

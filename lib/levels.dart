@@ -195,16 +195,16 @@ void _coinArc(List<GridPoint> list, int c0, int c1, int rTop, int rBot) {
 // Each biome has its own genuine Super Mario level-design archetype pool!
 List<String> _biomeChunkPool(int worldIdx) {
   return switch (worldIdx) {
-    0 => ['meadow', 'pipe_trio', 'block_arch', 'stair_bridge', 'spring', 'crates'],
-    1 => ['pyramid', 'dune_crumbles', 'bomb_cache', 'pipes', 'dual', 'canyon_lifts'],
-    2 => ['cave_tunnel', 'spring_shaft', 'bomb_cache', 'spikes', 'dual', 'block_arch'],
-    3 => ['ice_runway', 'glacier_peaks', 'pipes', 'lift', 'crumble', 'crates'],
-    4 => ['sky_islands', 'vertical_lifts', 'spring_chain', 'dual', 'lift', 'block_arch'],
-    5 => ['temple_tower', 'ruin_courtyard', 'bomb_cache', 'dual', 'spikes', 'crumble'],
-    6 => ['coral_hops', 'spring_chain', 'sky_islands', 'pipes', 'dual', 'lift'],
-    7 => ['conveyor_lifts', 'gear_firebar', 'factory_stack', 'pipes', 'crumble', 'spikes'],
-    8 => ['lava_crumble', 'castle_firebar', 'vertical_lifts', 'bomb_cache', 'castle_spikes', 'temple_tower'],
-    _ => ['sky_islands', 'castle_firebar', 'temple_tower', 'lava_crumble', 'vertical_lifts', 'spring_chain', 'ice_runway', 'bomb_cache'],
+    0 => ['meadow', 'pipe_trio', 'pipe_gauntlet', 'block_arch', 'stair_bridge', 'spring', 'crates'],
+    1 => ['pyramid', 'dune_crumbles', 'spike_gauntlet', 'bomb_vault', 'pipes', 'dual', 'canyon_lifts'],
+    2 => ['cave_tunnel', 'spring_shaft', 'bomb_vault', 'spike_gauntlet', 'dual', 'block_arch', 'bomb_cache'],
+    3 => ['ice_runway', 'glacier_peaks', 'pipe_gauntlet', 'lift_bridge', 'crumble', 'crates', 'pipes'],
+    4 => ['sky_islands', 'vertical_lifts', 'lift_bridge', 'crumble_stairs', 'spring_chain', 'dual', 'block_arch'],
+    5 => ['temple_tower', 'ruin_courtyard', 'bomb_vault', 'spike_gauntlet', 'dual', 'crumble', 'bomb_cache'],
+    6 => ['coral_hops', 'pipe_gauntlet', 'lift_bridge', 'spring_chain', 'sky_islands', 'dual', 'pipes'],
+    7 => ['conveyor_lifts', 'gear_firebar', 'double_firebar', 'bomb_vault', 'factory_stack', 'lift_bridge', 'crumble'],
+    8 => ['lava_crumble', 'castle_firebar', 'double_firebar', 'crumble_stairs', 'spike_gauntlet', 'bomb_vault', 'vertical_lifts'],
+    _ => ['sky_islands', 'double_firebar', 'crumble_stairs', 'lift_bridge', 'temple_tower', 'lava_crumble', 'spring_chain', 'ice_runway', 'bomb_vault'],
   };
 }
 
@@ -351,12 +351,13 @@ LevelData buildLevel(int levelNum) {
     );
   }
 
-  // --- 90 BIOME-SIGNATURE ADVENTURE STAGES (Mario 4-Beat Pacing!) ---
-  final chunkCount = 6 + (worldIdx * 0.35).floor() + (stageInWorld >= 6 ? 1 : 0);
+  // --- 90 BIOME-SIGNATURE ADVENTURE STAGES (Escalating Length & Unique Per-Stage Variety!) ---
+  // Smoothly grows from 6 chunks in W1-1 up to 13 chunks in W10-9 (over 2x longer late stages!)
+  final chunkCount = 6 + ((worldIdx * 10 + stageInWorld - 1) ~/ 13);
   final maxGap = worldIdx < 2 ? 2 : (worldIdx < 6 ? 3 : 4);
   final pool = _biomeChunkPool(worldIdx);
 
-  final maxCols = 32 + chunkCount * 16 + 24;
+  final maxCols = 32 + chunkCount * 22 + 30;
   final grid = List.generate(kLevelRows, (_) => List.filled(maxCols, '.'));
   int curC = 0;
   int curY = worldIdx == 4 ? 10 : (rng.next() > 0.5 ? 11 : 12);
@@ -374,18 +375,27 @@ LevelData buildLevel(int levelNum) {
   }
   curC = 8;
 
+  // Deterministic stage-unique bag so every level inside a biome feels genuinely DIFFERENT!
+  final usedInStage = <String>{};
   String prevType = '';
   for (int i = 0; i < chunkCount; i++) {
     String type;
     if (i == 0) {
-      type = pool.first; // Always teach this biome's SIGNATURE set-piece first!
+      // Every stage inside the biome opens with a DIFFERENT signature obstacle!
+      type = pool[(stageInWorld - 1) % pool.length];
     } else if (i == chunkCount ~/ 2) {
       type = 'checkpoint';
     } else {
-      type = pool[rng.range(0, pool.length - 1)];
-      if (type == prevType) type = pool[(pool.indexOf(type) + 1) % pool.length];
+      final unused = pool.where((t) => !usedInStage.contains(t) && t != prevType).toList();
+      if (unused.isNotEmpty) {
+        type = unused[rng.range(0, unused.length - 1)];
+      } else {
+        type = pool[rng.range(0, pool.length - 1)];
+        if (type == prevType) type = pool[(pool.indexOf(type) + 1) % pool.length];
+      }
     }
     prevType = type;
+    if (type != 'checkpoint') usedInStage.add(type);
 
     if (type == 'checkpoint') {
       _fillGround(grid, curC, curC + 8, curY);
@@ -878,6 +888,113 @@ LevelData buildLevel(int levelNum) {
         _set(grid, curC + 6, curY - 2, 'Q');
         enemies.add(EnemySpawn(rng.next() > 0.4 ? 'beetle' : 'puff', curC + 5, curY - 1, curC + 2, curC + 10));
         curC += 12;
+        break;
+
+      case 'pipe_gauntlet':
+        // 4 alternating-height pipe corridor with bouncing enemies & overhead coin arcs!
+        _fillGround(grid, curC, curC + 16, curY);
+        final hs = [2, 3, 2, 4];
+        for (int k = 0; k < 4; k++) {
+          final px = curC + 2 + k * 4;
+          final ph = min(hs[k], hasCaveRoof ? 3 : 4);
+          for (int h = 1; h < ph; h++) {
+            _set(grid, px, curY - h, 'H');
+          }
+          _set(grid, px, curY - ph, 'T');
+          _coinArc(coins, px - 1, px + 1, curY - ph - 2, curY - ph - 1);
+          if (k < 3) {
+            enemies.add(EnemySpawn(k.isEven ? 'puff' : 'beetle', px + 2, curY - 1, px + 1, px + 3));
+          }
+        }
+        starCands.add(GridPoint(curC + 14, curY - 5));
+        chestCands.add(ChestSpawn(stageInWorld >= 5 ? 'silver' : 'wood', curC + 15, curY - 1));
+        curC += 17;
+        break;
+
+      case 'spike_gauntlet':
+        // Rhythmic spike pit hops with safe elevated 'F' high-road bypass & reward coins!
+        _fillGround(grid, curC, curC + 14, curY);
+        _set(grid, curC + 3, curY - 1, '^');
+        _set(grid, curC + 4, curY - 1, '^');
+        _set(grid, curC + 7, curY - 1, '^');
+        _set(grid, curC + 10, curY - 1, '^');
+        _set(grid, curC + 11, curY - 1, '^');
+        for (int c = curC + 4; c <= curC + 10; c++) {
+          _set(grid, c, curY - 3, 'F');
+        }
+        _coinLine(coins, curC + 4, curC + 10, curY - 4);
+        starCands.add(GridPoint(curC + 7, curY - 5));
+        enemies.add(EnemySpawn('bat', curC + 7, curY - 5, curC + 2, curC + 12));
+        curC += 15;
+        break;
+
+      case 'bomb_vault':
+        // Hidden Royal Gold Chest & Star locked inside a cracked 'K' stone chamber — reward Solar Bomb play!
+        _fillGround(grid, curC, curC + 12, curY);
+        _set(grid, curC + 3, curY - 1, 'K');
+        _set(grid, curC + 3, curY - 2, 'K');
+        _set(grid, curC + 3, curY - 3, 'B');
+        _set(grid, curC + 4, curY - 3, 'B');
+        _set(grid, curC + 5, curY - 3, 'B');
+        _set(grid, curC + 6, curY - 3, 'B');
+        _set(grid, curC + 7, curY - 3, 'B');
+        _set(grid, curC + 7, curY - 1, 'K');
+        _set(grid, curC + 7, curY - 2, 'K');
+        chestCands.add(ChestSpawn('gold', curC + 5, curY - 1));
+        _coinLine(coins, curC + 4, curC + 6, curY - 4);
+        starCands.add(GridPoint(curC + 5, curY - 5));
+        enemies.add(EnemySpawn('beetle', curC + 10, curY - 1, curC + 8, curC + 11));
+        curC += 13;
+        break;
+
+      case 'lift_bridge':
+        // Horizontal + vertical moving lift combo with bat patrol & overhead coin arc!
+        _fillGround(grid, curC, curC + 2, curY);
+        moving.add(MovingPlatSpec(curC + 3, curY - 1, 3.0, false, 1.8, 1.3 + diff * 0.4));
+        moving.add(MovingPlatSpec(curC + 8, max(8, curY - 2), 3.0, true, hasCaveRoof ? 1.5 : 2.1, 1.25 + diff * 0.4));
+        _coinArc(coins, curC + 3, curC + 11, curY - 5, curY - 3);
+        starCands.add(GridPoint(curC + 9, curY - 6));
+        enemies.add(EnemySpawn('bat', curC + 7, max(5, curY - 5), curC + 3, curC + 12));
+        _fillGround(grid, curC + 12, curC + 15, curY);
+        chestCands.add(ChestSpawn('silver', curC + 14, curY - 1));
+        curC += 16;
+        break;
+
+      case 'crumble_stairs':
+        // Ascending crumbling 'X' stepping stones over pit / molten lava!
+        _fillGround(grid, curC, curC + 2, curY);
+        _set(grid, curC + 4, curY, 'X');
+        _set(grid, curC + 5, curY, 'X');
+        _set(grid, curC + 7, max(9, curY - 1), 'X');
+        _set(grid, curC + 8, max(9, curY - 1), 'X');
+        _set(grid, curC + 10, max(8, curY - 2), 'X');
+        _set(grid, curC + 11, max(8, curY - 2), 'X');
+        _coinArc(coins, curC + 4, curC + 11, max(5, curY - 4), curY - 2);
+        starCands.add(GridPoint(curC + 8, max(6, curY - 4)));
+        enemies.add(EnemySpawn('bat', curC + 8, max(5, curY - 5), curC + 3, curC + 12));
+        _fillGround(grid, curC + 13, curC + 16, curY);
+        curC += 17;
+        break;
+
+      case 'double_firebar':
+        // Twin counter-rotating spinning Mario Firebars guarding a high-value gold reward!
+        _fillGround(grid, curC, curC + 17, curY);
+        final h1 = curC + 5;
+        final h2 = curC + 12;
+        final hR = curY - 3;
+        _set(grid, h1, hR, 'O');
+        _set(grid, h2, hR, 'O');
+        firebars.add(FirebarSpec(h1, hR, worldIdx >= 8 ? 4 : 3, 1.55 + diff * 0.45, 0));
+        firebars.add(FirebarSpec(h2, hR, worldIdx >= 8 ? 4 : 3, -(1.65 + diff * 0.45), pi / 2));
+        _set(grid, curC + 8, curY - 4, 'Q');
+        _set(grid, curC + 9, curY - 4, 'P');
+        chestCands.add(ChestSpawn('gold', curC + 15, curY - 1));
+        _coinLine(coins, curC + 7, curC + 10, curY - 5);
+        starCands.add(GridPoint(curC + 8, curY - 6));
+        if (stageInWorld >= 4) {
+          enemies.add(EnemySpawn('beetle', curC + 9, curY - 1, curC + 6, curC + 11));
+        }
+        curC += 18;
         break;
 
       default: // spikes

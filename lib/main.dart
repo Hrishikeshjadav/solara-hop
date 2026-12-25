@@ -169,6 +169,10 @@ class _GameScreenState extends State<GameScreen>
       onGameOver: () {
         if (mounted) setState(() => _screen = _Screen.gameover);
       },
+      onEndlessWave: (wave, worldIdx, title) {
+        if (!mounted) return;
+        _flashStageBanner(worldIdx * 10 + 1, GameMode.endless, wave);
+      },
     );
   }
 
@@ -527,7 +531,7 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v3.4.1',
+                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v3.5',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
@@ -900,8 +904,8 @@ class _GameScreenState extends State<GameScreen>
             child: _modeCard(
               title: 'Endless Sky Run',
               badge: 'INFINITE',
-              desc: 'Non-stop waves that grow tougher little by little. Set your record!',
-              meta: 'Best Wave: ${widget.save.endlessBest}',
+              desc: 'Non-stop shifting biomes with live Score, Kills & escalating waves!',
+              meta: 'Best W${widget.save.endlessBest} · ${widget.save.endlessBestScore} pts · ${widget.save.endlessBestKills} KO',
               color: const Color(0xFF10B981),
               icon: Icons.all_inclusive_rounded,
               onTap: () => _launchLevel(1, mode: GameMode.endless, wave: 1),
@@ -1004,6 +1008,13 @@ class _GameScreenState extends State<GameScreen>
                             Text('💣 ${_hud.bombs}/${_hud.maxBombs}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11, color: Color(0xFFFDBA74))),
                             borderColor: const Color(0x88FB923C),
                           ),
+                          if (_hud.mode == GameMode.endless) ...[
+                            const SizedBox(width: 5),
+                            _pill(
+                              Text('⚔ ${_hud.kills} KO', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10.5, color: Color(0xFFFDA4AF))),
+                              borderColor: const Color(0xAAFB7185),
+                            ),
+                          ],
                           if (_hud.hasShield) ...[
                             const SizedBox(width: 5),
                             _pill(
@@ -1032,7 +1043,12 @@ class _GameScreenState extends State<GameScreen>
                         _pill(Text('${_hud.fps.round()} FPS', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 10, color: Color(0xFF7DD3FC)))),
                         const SizedBox(width: 5),
                       ],
-                      _pill(Text('${_hud.score}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11.5))),
+                      _pill(
+                        Text(
+                          _hud.mode == GameMode.endless ? '${_hud.score} · BEST ${_hud.bestScore}' : '${_hud.score}',
+                          style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 11),
+                        ),
+                      ),
                       const SizedBox(width: 5),
                       _pill(
                         Text(
@@ -2076,10 +2092,10 @@ class _GameScreenState extends State<GameScreen>
             const SizedBox(height: 4),
             Text(
               _hud.mode == GameMode.endless
-                  ? 'Reached Wave ${_hud.wave} · Best: ${_game.save.endlessBest}'
+                  ? 'Wave ${_hud.wave}  ·  Score ${_hud.score}  ·  ${_hud.kills} KO\nBest: W${_game.save.endlessBest}  ·  ${_game.save.endlessBestScore} pts  ·  ${_game.save.endlessBestKills} KO'
                   : 'Open Silver/Gold chests for Accelerator & Shield!',
               textAlign: TextAlign.center,
-              style: const TextStyle(fontSize: 11.5, color: Colors.white70),
+              style: const TextStyle(fontSize: 11.5, color: Colors.white70, height: 1.45),
             ),
             const SizedBox(height: 14),
             _btn3D(

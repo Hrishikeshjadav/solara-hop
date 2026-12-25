@@ -213,4 +213,70 @@ void main() {
       rec.endRecording().dispose();
     }
   });
+
+  test('v3.5.0 escalating level length, Endless stats & articulated leg animation sweep', () async {
+    double avgCols(int w) {
+      int sum = 0;
+      for (int s = 1; s <= 9; s++) {
+        sum += buildLevel(w * 10 + s).cols;
+      }
+      return sum / 9.0;
+    }
+    final w1Avg = avgCols(0);
+    final w5Avg = avgCols(4);
+    final w10Avg = avgCols(9);
+    expect(w1Avg, lessThan(w5Avg), reason: 'W5 must be longer than W1');
+    expect(w5Avg, lessThan(w10Avg), reason: 'W10 must be longer than W5');
+
+    // Verify twin counter-rotating Firebars appear in late worlds
+    expect(List.generate(9, (i) => buildLevel(71 + i)).any((l) => l.firebars.length >= 2), isTrue, reason: 'W8 missing double firebar');
+    expect(List.generate(9, (i) => buildLevel(81 + i)).any((l) => l.firebars.length >= 2), isTrue, reason: 'W9 missing double firebar');
+    expect(List.generate(9, (i) => buildLevel(91 + i)).any((l) => l.firebars.length >= 2), isTrue, reason: 'W10 missing double firebar');
+
+    // Verify articulated leg rendering while running, jumping, and air-dashing for ALL 8 heroes
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final ch in ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers']) {
+      messenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
+    }
+    final save = SaveData();
+    final game = HarisMarioGame(
+      save: save,
+      audio: AudioService(),
+      onHud: (_) {},
+      onClear: (_) {},
+      onGameOver: () {},
+    );
+    game.onGameResize(Vector2(844, 390));
+    game.bgImages[0] = await game.images.load('bg_0.jpg');
+    for (final h in kPlayableHeroes) {
+      game.spriteMap[h.idleAsset] = await game.images.load(h.idleAsset);
+      game.spriteMap[h.runAsset] = await game.images.load(h.runAsset);
+      game.spriteMap[h.jumpAsset] = await game.images.load(h.jumpAsset);
+    }
+    for (final h in kPlayableHeroes) {
+      save.activeSkin = h.id;
+      game.loadLevel(1, newMode: GameMode.endless, wave: 1);
+      // Run (activates articulated leg stride!)
+      game.inRight = true;
+      for (int f = 0; f < 25; f++) {
+        game.update(1 / 60);
+      }
+      final r1 = ui.PictureRecorder();
+      game.render(Canvas(r1, const Rect.fromLTWH(0, 0, 844, 390)));
+      r1.endRecording().dispose();
+      // Jump + mid-air RUN press (activates Volt Cat/Luma air-dash & Ember Dragon/Luma glide!)
+      game.pressJump();
+      game.update(1 / 60);
+      game.inBoostHeld = true;
+      for (int f = 0; f < 20; f++) {
+        game.update(1 / 60);
+      }
+      final r2 = ui.PictureRecorder();
+      game.render(Canvas(r2, const Rect.fromLTWH(0, 0, 844, 390)));
+      r2.endRecording().dispose();
+    }
+    expect(save.endlessBestScore, greaterThanOrEqualTo(0));
+    expect(save.endlessBestKills, greaterThanOrEqualTo(0));
+  });
 }

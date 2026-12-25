@@ -14,6 +14,8 @@ class SaveData {
   int bombsThrown;
   int enemiesDefeated;
   int endlessBest;
+  int endlessBestScore;
+  int endlessBestKills;
   int timeAttackMedals;
 
   // Rich customizable settings
@@ -43,6 +45,8 @@ class SaveData {
     this.bombsThrown = 0,
     this.enemiesDefeated = 0,
     this.endlessBest = 0,
+    this.endlessBestScore = 0,
+    this.endlessBestKills = 0,
     this.timeAttackMedals = 0,
     this.sfx = true,
     this.sfxVol = 0.75,
@@ -108,6 +112,8 @@ class SaveData {
         bombsThrown: (m['bombsThrown'] as num?)?.toInt() ?? 0,
         enemiesDefeated: (m['enemiesDefeated'] as num?)?.toInt() ?? 0,
         endlessBest: (m['endlessBest'] as num?)?.toInt() ?? 0,
+        endlessBestScore: (m['endlessBestScore'] as num?)?.toInt() ?? 0,
+        endlessBestKills: (m['endlessBestKills'] as num?)?.toInt() ?? 0,
         timeAttackMedals: (m['timeAttackMedals'] as num?)?.toInt() ?? 0,
         sfx: (m['sfx'] as bool?) ?? true,
         sfxVol: ((m['sfxVol'] as num?)?.toDouble() ?? 0.75).clamp(0.0, 1.0),
@@ -144,6 +150,8 @@ class SaveData {
         'bombsThrown': bombsThrown,
         'enemiesDefeated': enemiesDefeated,
         'endlessBest': endlessBest,
+        'endlessBestScore': endlessBestScore,
+        'endlessBestKills': endlessBestKills,
         'timeAttackMedals': timeAttackMedals,
         'sfx': sfx,
         'sfxVol': sfxVol,
@@ -176,6 +184,8 @@ class SaveData {
     bombsThrown = 0;
     enemiesDefeated = 0;
     endlessBest = 0;
+    endlessBestScore = 0;
+    endlessBestKills = 0;
     timeAttackMedals = 0;
     await persist();
   }
