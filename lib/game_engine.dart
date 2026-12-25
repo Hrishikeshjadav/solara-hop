@@ -1259,7 +1259,12 @@ class HarisMarioGame extends FlameGame {
       }
     }
 
-    if (_py > kLevelRows * kTile + 90) _killPlayer(ignoreShield: true);
+    if (level.hasLavaPits && _py > 14.05 * kTile) {
+      _burst(_px, 13.7 * kTile, const Color(0xFFF97316), 18, spd: 260, grav: 320);
+      _killPlayer(ignoreShield: true);
+    } else if (_py > kLevelRows * kTile + 90) {
+      _killPlayer(ignoreShield: true);
+    }
 
     // Smooth stride bounce cycle + dust puffs
     _sqX += (1 - _sqX) * min(1, dt * 13);
@@ -1673,7 +1678,7 @@ class HarisMarioGame extends FlameGame {
           break;
         case 'ember':
           canvas.drawPath(Path()..moveTo(-16, 0)..lineTo(-6, -26)..lineTo(6, -26)..lineTo(16, 0)..close(), Paint()..color = const Color(0xFF3B3033));
-          canvas.drawCircle(const Offset(0, -34), 16 + sin(_time * 8 + pr.c) * 4, Paint()..shader = ui.Gradient.radial(const Offset(0, -34), 20, [const Color(0xCCFEF08A), const Color(0x99EF4444), Colors.transparent]));
+          canvas.drawCircle(const Offset(0, -34), 16 + sin(_time * 8 + pr.c) * 4, Paint()..shader = ui.Gradient.radial(const Offset(0, -34), 20, const [Color(0xCCFEF08A), Color(0x99EF4444), Colors.transparent], const [0.0, 0.5, 1.0]));
           break;
         case 'pillar':
           canvas.drawRect(const Rect.fromLTWH(-12, -62, 24, 62), Paint()..color = const Color(0xFFE2E8F0));
@@ -1698,7 +1703,7 @@ class HarisMarioGame extends FlameGame {
           break;
         case 'star':
           canvas.drawRect(const Rect.fromLTWH(-3, -44, 6, 44), Paint()..color = const Color(0xFFCBD5E1));
-          canvas.drawCircle(const Offset(0, -50), 22 + sin(_time * 4 + pr.c) * 3, Paint()..shader = ui.Gradient.radial(const Offset(0, -50), 24, [const Color(0xCCFEF08A), const Color(0x55818CF8), Colors.transparent]));
+          canvas.drawCircle(const Offset(0, -50), 22 + sin(_time * 4 + pr.c) * 3, Paint()..shader = ui.Gradient.radial(const Offset(0, -50), 24, const [Color(0xCCFEF08A), Color(0x55818CF8), Colors.transparent], const [0.0, 0.5, 1.0]));
           final st = Path();
           for (int k = 0; k < 10; k++) {
             final rad = k.isEven ? 13.0 : 6.0;
@@ -1825,7 +1830,7 @@ class HarisMarioGame extends FlameGame {
         final oy = f.cy + sin(f.phase) * dist;
         canvas.drawCircle(
           Offset(ox, oy), 18 + sin(_time * 24 + k) * 2,
-          Paint()..shader = ui.Gradient.radial(Offset(ox, oy), 18, const [Color(0xEEFEF08A), Color(0xAAF97316), Colors.transparent]),
+          Paint()..shader = ui.Gradient.radial(Offset(ox, oy), 18, const [Color(0xEEFEF08A), Color(0xAAF97316), Colors.transparent], const [0.0, 0.5, 1.0]),
         );
         canvas.drawCircle(Offset(ox, oy), 9.5, Paint()..color = const Color(0xFFEF4444));
         canvas.drawCircle(Offset(ox - 2, oy - 2), 4.5, Paint()..color = const Color(0xFFFEF9C3));
@@ -2242,7 +2247,7 @@ class HarisMarioGame extends FlameGame {
     if (hero.id == 'terrafrog') {
       final lx = _px + _facing * 22 + sin(_time * 4.5) * 4;
       final ly = _py - 32 + cos(_time * 5.2) * 5 + bob;
-      canvas.drawCircle(Offset(lx, ly), 14, Paint()..shader = ui.Gradient.radial(Offset(lx, ly), 14, [const Color(0xCCFEF08A), const Color(0x444ADE80), Colors.transparent]));
+      canvas.drawCircle(Offset(lx, ly), 14, Paint()..shader = ui.Gradient.radial(Offset(lx, ly), 14, const [Color(0xCCFEF08A), Color(0x444ADE80), Colors.transparent], const [0.0, 0.5, 1.0]));
       canvas.drawCircle(Offset(lx, ly), 3.5, Paint()..color = const Color(0xFFFEF9C3));
     } else if (hero.id == 'voltcat' && (_pvx.abs() > 40 || _boostRamp > 0.2)) {
       final zap = Path()

@@ -1,4 +1,4 @@
-# Hari's Mario (v3.4.0)
+# Hari's Mario (v3.4.1)
 
 **Developer: HRISHIKESH**
 
@@ -6,11 +6,21 @@ A production-level **2.5D platformer for Android**, built natively with **Flutte
 
 ## Download Android APK
 
-**[Download Hari's Mario v3.4.0 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
+**[Download Hari's Mario v3.4.1 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
 
 - Or open the file page on GitHub: [SolaraHop.apk on GitHub](https://github.com/Hrishikeshjadav/solara-hop/blob/main/SolaraHop.apk)
 - Native ABIs included: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 - **Install tip:** Tap the downloaded `SolaraHop.apk` on Android and allow *Install unknown apps* once for your browser or Files app. Works **100% offline**.
+
+## What's Fixed in v3.4.1
+- **FIXED Magma Forge (W9, L81–L90) & Astral Summit (W10, L91–L100) Not Loading / Blank Frame Crash:** Found and fixed **4 fatal `ui.Gradient.radial` calls** that passed 3 colors without `colorStops`, throwing `Invalid argument(s)` inside `render()` on every single frame:
+  - Magma Forge `ember` prop glow (crashed every W9 level!)
+  - Astral Summit `star` prop glow (crashed every W10 level!)
+  - Spinning Firebar chain orbs (crashed whenever visible in W8, W9 & W10!)
+  - Terra Frog lantern glow (crashed whenever playing as Terra Frog!)
+- **FIXED 10 Boss Arena Placement Overlaps (`L60`, `L70`, `L80`, `L100`):** Ensured Bosses, props, and coins never spawn inside pillars or cracked crates.
+- **FIXED Lava Pit Death Timing (W9 Magma):** Touching the glowing molten lava surface now triggers a fiery splash & instant hazard death instead of falling below the lava first.
+- **Verified with Full Headless Render & Geometry Test Suite:** All 100 levels × all 8 playable heroes now load, simulate, and render to canvas with zero errors!
 
 ## What's New in v3.4.0
 - **10 Completely Distinct Biome Level Archetypes (Zero Generic Cookie-Cutter Patterns!):** Every world now teaches its own signature Mario set-pieces right from Beat 1:

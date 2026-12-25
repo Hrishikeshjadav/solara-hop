@@ -1,5 +1,12 @@
+import 'dart:ui' as ui;
+import 'package:flame/game.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:solara_hop_native/audio_service.dart';
+import 'package:solara_hop_native/game_engine.dart';
 import 'package:solara_hop_native/levels.dart';
+import 'package:solara_hop_native/save_service.dart';
 import 'package:solara_hop_native/themes.dart';
 
 void main() {
@@ -138,5 +145,72 @@ void main() {
     expect(buildLevel(80).firebars.isNotEmpty, isTrue, reason: 'W8 boss missing firebar');
     expect(buildLevel(90).firebars.isNotEmpty, isTrue, reason: 'W9 boss missing firebar');
     expect(buildLevel(100).firebars.isNotEmpty, isTrue, reason: 'W10 boss missing firebar');
+  });
+
+  test('v3.4.1 zero overlaps: no coins, props, enemies, chests, or bosses inside solid walls', () {
+    for (int n = 1; n <= 100; n++) {
+      final l = buildLevel(n);
+      for (final e in l.enemies) {
+        expect(kSolidTiles.contains(l.grid[e.r][e.c]), isFalse, reason: 'L$n enemy inside wall');
+      }
+      for (final p in l.props) {
+        expect(kSolidTiles.contains(l.grid[p.r][p.c]), isFalse, reason: 'L$n prop inside wall');
+      }
+      for (final c in l.coins) {
+        expect(kSolidTiles.contains(l.grid[c.r][c.c]), isFalse, reason: 'L$n coin inside wall');
+      }
+      for (final s in l.stars) {
+        expect(kSolidTiles.contains(l.grid[s.r][s.c]), isFalse, reason: 'L$n star inside wall');
+      }
+      for (final ch in l.chests) {
+        expect(kSolidTiles.contains(l.grid[ch.r][ch.c]), isFalse, reason: 'L$n chest inside wall');
+      }
+      if (l.isBoss && l.boss != null) {
+        final b = l.boss!;
+        expect(kSolidTiles.contains(l.grid[b.r][b.c]), isFalse, reason: 'L$n boss inside wall');
+      }
+    }
+  });
+
+  test('v3.4.1 all 100 levels & all 8 heroes render cleanly (Magma, Astral, Firebars, Terra Frog)', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final ch in ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers']) {
+      messenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
+    }
+    final save = SaveData();
+    final game = HarisMarioGame(
+      save: save,
+      audio: AudioService(),
+      onHud: (_) {},
+      onClear: (_) {},
+      onGameOver: () {},
+    );
+    game.onGameResize(Vector2(844, 390));
+    for (int i = 0; i <= 9; i++) {
+      game.bgImages[i] = await game.images.load('bg_$i.jpg');
+    }
+    for (final s in [
+      'sol_idle.png', 'sol_run.png', 'sol_jump.png',
+      'hero_blaze_fox.png', 'hero_terra_frog.png', 'hero_volt_cat.png',
+      'hero_frost_cub.png', 'hero_ember_dragon.png', 'hero_nova_paladin.png',
+      'luma_guide.png', 'enemy_puff.png', 'enemy_beetle.png',
+      'enemy_bat.png', 'boss_titan.png', 'tile_question.png',
+    ]) {
+      game.spriteMap[s] = await game.images.load(s);
+    }
+    for (int n = 1; n <= 100; n++) {
+      save.activeSkin = kPlayableHeroes[(n - 1) % kPlayableHeroes.length].id;
+      game.loadLevel(n, newMode: GameMode.story);
+      for (int f = 0; f < 20; f++) {
+        game.inRight = f < 14;
+        if (f == 4) game.pressJump();
+        if (f == 10) game.pressBomb();
+        game.update(1 / 60);
+      }
+      final rec = ui.PictureRecorder();
+      game.render(Canvas(rec, const Rect.fromLTWH(0, 0, 844, 390)));
+      rec.endRecording().dispose();
+    }
   });
 }

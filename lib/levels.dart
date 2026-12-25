@@ -314,15 +314,37 @@ LevelData buildLevel(int levelNum) {
     _coinLine(coins, 9, 13, floor - 2);
     _coinLine(coins, cols - 14, cols - 10, floor - 2);
 
+    // Keep props & coins cleanly in open air (never inside pillars, bricks, or crates!)
+    final cleanBossProps = props
+        .where((p) => p.r >= 0 && p.r < kLevelRows && !kSolidTiles.contains(grid[p.r][p.c]))
+        .toList();
+    final cleanBossCoins = coins
+        .where((pt) => pt.r >= 0 && pt.r < kLevelRows && !kSolidTiles.contains(grid[pt.r][pt.c]))
+        .toList();
+    // Pick guaranteed unobstructed boss spawn tile near mid + 6
+    int bossC = mid + 6;
+    if (kSolidTiles.contains(grid[floor - 2][bossC])) {
+      for (int d = 1; d <= 6; d++) {
+        if (bossC - d > leftX + 3 && !kSolidTiles.contains(grid[floor - 2][bossC - d])) {
+          bossC = bossC - d;
+          break;
+        }
+        if (bossC + d < cols - 6 && !kSolidTiles.contains(grid[floor - 2][bossC + d])) {
+          bossC = bossC + d;
+          break;
+        }
+      }
+    }
+
     final hp = 3 + (worldIdx * 0.6).floor();
     return LevelData(
       levelNum: levelNum, worldIdx: worldIdx, stageInWorld: stageInWorld,
       title: title, isBoss: true, hasCaveRoof: hasCaveRoof, hasLavaPits: hasLavaPits,
       cols: cols, grid: grid,
       spawnC: 3.5, spawnR: floor - 2.0, goalC: cols - 4.5, goalR: floor - 1.0,
-      checkpoint: null, coins: coins, stars: stars, chests: chests, props: props, enemies: enemies,
+      checkpoint: null, coins: cleanBossCoins, stars: stars, chests: chests, props: cleanBossProps, enemies: enemies,
       movingPlatforms: moving, firebars: firebars,
-      boss: BossSpec(mid + 6, floor - 2, hp, 68 + worldIdx * 3.5, 2, cols - 3, max(2.2, 3.6 - worldIdx * 0.12)),
+      boss: BossSpec(bossC, floor - 2, hp, 68 + worldIdx * 3.5, 2, cols - 3, max(2.2, 3.6 - worldIdx * 0.12)),
       parTime: 55 + worldIdx * 5,
       timeLimit: 110 + worldIdx * 8,
       difficultyFactor: diff,
