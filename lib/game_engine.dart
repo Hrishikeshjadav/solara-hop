@@ -126,6 +126,12 @@ class _BossState {
         jumpTimer = jumpCd;
 }
 
+class _Firebar {
+  double cx, cy, speed, phase;
+  int orbs;
+  _Firebar(this.cx, this.cy, this.orbs, this.speed, this.phase);
+}
+
 class _Particle {
   double x, y, vx, vy, r, life, maxLife, grav;
   Color color;
@@ -237,6 +243,8 @@ class HarisMarioGame extends FlameGame {
   final List<_BombProj> _bombsLive = [];
   final List<_Enemy> _enemies = [];
   final List<_MovingPlat> _lifts = [];
+  final List<_Firebar> _firebars = [];
+  _MovingPlat? _ridingLift;
   final Map<String, _Crumble> _crumbles = {};
   final Map<String, double> _bumps = {};
   final List<_Particle> _parts = [];
@@ -339,7 +347,9 @@ class HarisMarioGame extends FlameGame {
     clearInputs();
     mode = newMode;
     endlessWave = wave;
-    final actualNum = newMode == GameMode.endless ? (((wave * 7 - 3) % 90) + 1) : num;
+    final actualNum = newMode == GameMode.endless
+        ? (((wave - 1) % 10) * 10 + ((wave * 3) % 9) + 1)
+        : num;
     level = buildLevel(actualNum);
     theme = kWorldThemes[level.worldIdx];
     _ensureBg(level.worldIdx);
@@ -358,6 +368,7 @@ class HarisMarioGame extends FlameGame {
     _deathTimer = 0;
     _wallSlideDir = 0;
     _skidding = false;
+    _ridingLift = null;
     _cpLit = false;
     _bossDefeated = false;
     _crumbles.clear();
@@ -435,6 +446,16 @@ class HarisMarioGame extends FlameGame {
       ..clear()
       ..addAll(level.movingPlatforms.asMap().entries.map((e) => _MovingPlat(
             e.value.c * kTile, e.value.r * kTile, e.value.w * kTile, e.value.vertical, e.value.amp * kTile, e.value.speed * 0.65, e.key * 1.4)));
+
+    _firebars
+      ..clear()
+      ..addAll(level.firebars.map((f) => _Firebar(
+            f.c * kTile + kTile / 2,
+            f.r * kTile + kTile / 2,
+            f.orbs,
+            f.speed,
+            f.phase,
+          )));
 
     if (level.boss != null) {
       final b = level.boss!;
@@ -882,6 +903,19 @@ class HarisMarioGame extends FlameGame {
       }
       mp.dx = mp.x - ox;
       mp.dy = mp.y - oy;
+      if (_ridingLift == mp && _grounded && !_dead) {
+        final hw = _pw / 2;
+        if (_px + hw > mp.x && _px - hw < mp.x + mp.w) {
+          _px += mp.dx;
+          _py = mp.y;
+        } else {
+          _ridingLift = null;
+        }
+      }
+    }
+
+    for (final f in _firebars) {
+      f.phase += dt * f.speed;
     }
 
     _crumbles.removeWhere((k, st) {
@@ -1036,17 +1070,17 @@ class HarisMarioGame extends FlameGame {
     if (_dashTimer <= 0 && !_slamming) {
       final wallSliding = wallDir != 0 && dir == wallDir && _pvy > 0;
       if (wallSliding) _wallSlideDir = wallDir;
-      double g = 1420.0;
+      double g = 1540.0;
       if (_pvy < 0) {
         if (!inJumpHeld && _pvy < -140) {
-          g = 2250.0;
-        } else if (_pvy.abs() < 95) {
-          g = 760.0;
+          g = 2350.0;
+        } else if (_pvy.abs() < 90) {
+          g = 740.0;
         } else {
-          g = 1120.0;
+          g = 1100.0;
         }
-      } else if (_pvy.abs() < 95) {
-        g = 760.0;
+      } else if (_pvy.abs() < 90) {
+        g = 740.0;
       }
       final maxFall = wallSliding ? 165.0 : 660.0;
       _pvy = min(maxFall, _pvy + g * gScale * dt);
@@ -1110,7 +1144,9 @@ class HarisMarioGame extends FlameGame {
     // Move Y
     final wasG = _grounded;
     final prevY = _py;
+    final prevRiding = _ridingLift;
     _grounded = false;
+    _ridingLift = null;
     _py += _pvy * dt;
     final lc = ((_px - hw + 5) / kTile).floor();
     final rc = ((_px + hw - 5) / kTile).floor();
@@ -1138,7 +1174,7 @@ class HarisMarioGame extends FlameGame {
                 if (e.alive && hypot(e.x - _px, e.y - _py) < 140) _defeatEnemy(e);
               }
             } else if (_pvy > 160) {
-              _sqX = 1.16; _sqY = 0.86;
+              _sqX = 1.24; _sqY = 0.78;
               _dust(_px, _py, 3);
             }
           }
@@ -1149,8 +1185,11 @@ class HarisMarioGame extends FlameGame {
       }
       if (!_grounded) {
         for (final mp in _lifts) {
-          if (_px + hw > mp.x && _px - hw < mp.x + mp.w && prevY <= mp.y + 10 && _py >= mp.y - 2) {
-            _py = mp.y; _px += mp.dx; _pvy = 0; _grounded = true;
+          if (_px + hw > mp.x && _px - hw < mp.x + mp.w && prevY <= mp.y + 12 && _py >= mp.y - 4) {
+            _py = mp.y;
+            if (prevRiding != mp) _px += mp.dx;
+            _pvy = 0; _grounded = true;
+            _ridingLift = mp;
             _coyote = 0.16; _jumpsLeft = 1; _slamming = false;
             break;
           }
@@ -1163,8 +1202,9 @@ class HarisMarioGame extends FlameGame {
           final inBounds = tr >= 0 && tr < kLevelRows && c >= 0 && c < level.cols;
           final overlapL = _px + hw - c * kTile;
           final overlapR = (c + 1) * kTile - (_px - hw);
-          if (overlapL < 12 && !_isSolid(c - 1, tr)) { _px -= overlapL + 1; continue; }
-          if (overlapR < 12 && !_isSolid(c + 1, tr)) { _px += overlapR + 1; continue; }
+          // Classic Mario 16px ceiling corner-correction so jumps glide past block edges!
+          if (overlapL < 16 && !_isSolid(c - 1, tr)) { _px -= overlapL + 1; continue; }
+          if (overlapR < 16 && !_isSolid(c + 1, tr)) { _px += overlapR + 1; continue; }
 
           final ch = inBounds ? level.grid[tr][c] : 'G';
           if (ch == 'Q') {
@@ -1375,6 +1415,22 @@ class HarisMarioGame extends FlameGame {
         }
       }
     }
+
+    // Classic Spinning Mario Firebar Hazards!
+    if (_invuln <= 0 && !_dead) {
+      for (final f in _firebars) {
+        if ((f.cx - _px).abs() > f.orbs * 34 + 32) continue;
+        for (int k = 1; k <= f.orbs; k++) {
+          final dist = k * 30.0;
+          final ox = f.cx + cos(f.phase) * dist;
+          final oy = f.cy + sin(f.phase) * dist;
+          if (hypot(_px - ox, (_py - _ph / 2) - oy) < 22) {
+            _killPlayer();
+            return;
+          }
+        }
+      }
+    }
   }
 
   double hypot(double a, double b) => sqrt(a * a + b * b);
@@ -1515,6 +1571,7 @@ class HarisMarioGame extends FlameGame {
     }
 
     _drawEnvProps(canvas);
+    if (level.hasLavaPits) _drawLavaPits(canvas);
     _drawTiles(canvas);
     _drawMovingPlatforms(canvas);
     _drawGoalAndCheckpoint(canvas);
@@ -1522,6 +1579,7 @@ class HarisMarioGame extends FlameGame {
     _drawCoinsAndStars(canvas);
     _drawEnemies(canvas);
     if (_boss != null && _boss!.alive) _drawBoss(canvas);
+    if (_firebars.isNotEmpty) _drawFirebars(canvas);
     _drawBombs(canvas);
 
     // Dash / Accelerator afterimages
@@ -1726,11 +1784,61 @@ class HarisMarioGame extends FlameGame {
     );
   }
 
+  void _drawLavaPits(Canvas canvas) {
+    final startX = max(0.0, _camX - 60);
+    final endX = min(level.cols * kTile, _camX + _viewW + 60);
+    const lavaTop = 13.7 * kTile;
+    final h = (kLevelRows * kTile) - lavaTop + 120;
+    final g = ui.Gradient.linear(
+      Offset(0, lavaTop),
+      Offset(0, lavaTop + 90),
+      const [Color(0xFFFEF08A), Color(0xFFF97316), Color(0xFFDC2626), Color(0xFF7F1D1D)],
+      const [0, 0.2, 0.6, 1],
+    );
+    final path = Path()..moveTo(startX, lavaTop + h);
+    for (double x = startX; x <= endX + 24; x += 24) {
+      path.lineTo(x, lavaTop + sin(x * 0.04 + _time * 4.5) * 6);
+    }
+    path.lineTo(endX + 24, lavaTop + h);
+    path.close();
+    canvas.drawPath(path, Paint()..shader = g);
+    canvas.drawRect(
+      Rect.fromLTWH(startX, lavaTop - 36, endX - startX, 42),
+      Paint()..shader = ui.Gradient.linear(
+        const Offset(0, lavaTop - 36),
+        const Offset(0, lavaTop + 6),
+        const [Colors.transparent, Color(0x55FB923C)],
+      ),
+    );
+  }
+
+  void _drawFirebars(Canvas canvas) {
+    for (final f in _firebars) {
+      if (f.cx < _camX - 180 || f.cx > _camX + _viewW + 180) continue;
+      // Central iron hub
+      canvas.drawCircle(Offset(f.cx, f.cy), 14, Paint()..color = const Color(0xFF1E293B));
+      canvas.drawCircle(Offset(f.cx, f.cy), 14, Paint()..style = PaintingStyle.stroke..strokeWidth = 3..color = const Color(0xFFF59E0B));
+      // Orbiting flame chain orbs
+      for (int k = 1; k <= f.orbs; k++) {
+        final dist = k * 30.0;
+        final ox = f.cx + cos(f.phase) * dist;
+        final oy = f.cy + sin(f.phase) * dist;
+        canvas.drawCircle(
+          Offset(ox, oy), 18 + sin(_time * 24 + k) * 2,
+          Paint()..shader = ui.Gradient.radial(Offset(ox, oy), 18, const [Color(0xEEFEF08A), Color(0xAAF97316), Colors.transparent]),
+        );
+        canvas.drawCircle(Offset(ox, oy), 9.5, Paint()..color = const Color(0xFFEF4444));
+        canvas.drawCircle(Offset(ox - 2, oy - 2), 4.5, Paint()..color = const Color(0xFFFEF9C3));
+      }
+    }
+  }
+
   void _drawTiles(Canvas canvas) {
     final startC = max(0, (_camX / kTile).floor() - 1);
     final endC = min(level.cols - 1, ((_camX + _viewW) / kTile).ceil() + 1);
     final qImg = spriteMap['tile_question.png'];
     final p = Paint();
+    final wi = level.worldIdx;
 
     for (int r = 0; r < kLevelRows; r++) {
       for (int c = startC; c <= endC; c++) {
@@ -1740,13 +1848,14 @@ class HarisMarioGame extends FlameGame {
 
         double x = c * kTile;
         final y = r * kTile - (_bumps['$c,$r'] ?? 0);
-        if (ch == 'X' && _crumbles.containsKey('$c,$r')) x += sin(_time * 55) * 3;
+        final crumb = ch == 'X' ? _crumbles['$c,$r'] : null;
+        if (crumb != null) x += sin(_time * 65) * 3.8;
         final rect = Rect.fromLTWH(x, y, kTile + 0.5, kTile + 0.5);
 
         if (ch == 'B' || ch == 'Q' || ch == 'P' || ch == 'C' || ch == 'K' || ch == 'F' || ch == 'X' || ch == 'U') {
           canvas.drawRRect(
             RRect.fromRectAndRadius(Rect.fromLTWH(x + 6, y + 7, kTile, ch == 'F' ? 22 : kTile), const Radius.circular(7)),
-            Paint()..color = const Color(0x42000B18),
+            Paint()..color = const Color(0x46000B18),
           );
         }
 
@@ -1763,8 +1872,40 @@ class HarisMarioGame extends FlameGame {
           canvas.drawRect(Rect.fromLTWH(x, y + 14, kTile + 0.5, 10), Paint()..color = const Color(0x40000000));
           canvas.drawRRect(RRect.fromRectAndRadius(capRect, const Radius.circular(4)), Paint()..shader = capG);
           canvas.drawRect(Rect.fromLTWH(x, y, kTile + 0.5, 4), Paint()..color = const Color(0x66FFFFFF));
+          // Biome-specific surface details!
+          if (wi == 0 || wi == 5) {
+            // Rounded grass tufts hanging over soil edge
+            canvas.drawCircle(Offset(x + 12, y + 19), 5, Paint()..color = theme.topDark);
+            canvas.drawCircle(Offset(x + 28, y + 20), 6, Paint()..color = theme.topMain);
+            canvas.drawCircle(Offset(x + 44, y + 19), 4.5, Paint()..color = theme.topDark);
+          } else if (wi == 1) {
+            // Layered desert sandstone stripes
+            canvas.drawRect(Rect.fromLTWH(x, y + 30, kTile, 3), Paint()..color = const Color(0x33FDE047));
+            canvas.drawRect(Rect.fromLTWH(x, y + 42, kTile, 3), Paint()..color = const Color(0x337D3418));
+          } else if (wi == 3) {
+            // Crisp diagonal ice sheen
+            canvas.drawLine(Offset(x + 8, y + 2), Offset(x + 20, y + 16), Paint()..color = const Color(0x88FFFFFF)..strokeWidth = 3);
+            canvas.drawLine(Offset(x + 28, y + 2), Offset(x + 36, y + 12), Paint()..color = const Color(0x66FFFFFF)..strokeWidth = 2);
+          } else if (wi == 7) {
+            // Bolted brass corner rivets
+            for (final o in [const Offset(7, 7), const Offset(47, 7), const Offset(7, 47), const Offset(47, 47)]) {
+              canvas.drawCircle(Offset(x + o.dx, y + o.dy), 2.5, Paint()..color = const Color(0xFFFEF08A));
+            }
+          } else if (wi == 8) {
+            // Subtle molten ember vein on dark basalt
+            canvas.drawLine(Offset(x + 10, y + 34), Offset(x + 28, y + 42), Paint()..color = const Color(0x88F97316)..strokeWidth = 2);
+          } else if (wi == 9) {
+            // Starlight gold bevel shimmer
+            canvas.drawRect(Rect.fromLTWH(x, y, kTile, 2.5), Paint()..color = const Color(0xCCFEF08A));
+          }
         } else if (ch == 'D') {
           _drawBevelBox(canvas, rect, theme.bodyLight, theme.bodyMain, theme.bodyDark, r: 0);
+          if (wi == 0) {
+            canvas.drawCircle(Offset(x + 16, y + 20), 4, Paint()..color = const Color(0x334E2914));
+            canvas.drawCircle(Offset(x + 38, y + 36), 5, Paint()..color = const Color(0x334E2914));
+          } else if (wi == 8) {
+            canvas.drawLine(Offset(x + 8, y + 18), Offset(x + 34, y + 30), Paint()..color = const Color(0x55FB923C)..strokeWidth = 2);
+          }
         } else if (ch == 'B') {
           _drawBevelBox(canvas, rect, theme.brickLight, theme.brickMain, theme.brickDark);
           canvas.drawLine(Offset(x + 2, y + kTile / 2), Offset(x + kTile - 2, y + kTile / 2), Paint()..color = theme.brickDark..strokeWidth = 2.5);
@@ -1778,7 +1919,14 @@ class HarisMarioGame extends FlameGame {
           _drawBevelBox(canvas, rect, const Color(0xFFFBD185), const Color(0xFFD18E36), const Color(0xFF7A4B14));
           canvas.drawLine(Offset(x + 8, y + 8), Offset(x + kTile - 8, y + kTile - 8), Paint()..color = const Color(0xFF7A4B14)..strokeWidth = 4);
         } else if (ch == 'X') {
-          _drawBevelBox(canvas, rect, const Color(0xFFF3C6A0), const Color(0xFFB57250), const Color(0xFF5A311E));
+          final warn = crumb != null && (_time * 18).floor().isEven;
+          _drawBevelBox(
+            canvas, rect,
+            warn ? const Color(0xFFFCA5A5) : const Color(0xFFF3C6A0),
+            warn ? const Color(0xFFEF4444) : const Color(0xFFB57250),
+            const Color(0xFF5A311E),
+          );
+          canvas.drawLine(Offset(x + 10, y + 12), Offset(x + 30, y + 36), Paint()..color = const Color(0x661E1B18)..strokeWidth = 2.5);
         } else if (ch == 'F') {
           _drawBevelBox(canvas, Rect.fromLTWH(x, y, kTile + 0.5, 22), theme.topLight, theme.topMain, theme.bodyDark, r: 6);
         } else if (ch == 'H' || ch == 'T') {

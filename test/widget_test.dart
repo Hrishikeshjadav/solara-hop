@@ -110,4 +110,33 @@ void main() {
       }
     }
   });
+
+  test('v3.4.0 biome architecture: cave roofs, lava pits, firebars & clear spawn', () {
+    for (int n = 1; n <= 100; n++) {
+      final l = buildLevel(n);
+      final w = (n - 1) ~/ 10;
+      if (w == 2 || w == 8) {
+        expect(l.hasCaveRoof, isTrue, reason: 'L$n (W${w + 1}) should have cave/castle roof');
+        expect(l.spawnR, greaterThanOrEqualTo(2.0), reason: 'L$n spawn must clear cave roof');
+      } else {
+        expect(l.hasCaveRoof, isFalse, reason: 'L$n (W${w + 1}) should be open sky');
+      }
+      if (w == 8) {
+        expect(l.hasLavaPits, isTrue, reason: 'L$n (W9) should have lava pits');
+      }
+      for (final fb in l.firebars) {
+        expect(fb.c, inInclusiveRange(0, l.cols - 1), reason: 'L$n firebar col');
+        expect(fb.r, inInclusiveRange(0, kLevelRows - 1), reason: 'L$n firebar row');
+        expect(fb.orbs, greaterThanOrEqualTo(2), reason: 'L$n firebar orbs');
+      }
+    }
+    // Check W8, W9, W10 levels include firebar hazards across each world
+    expect(List.generate(10, (i) => buildLevel(71 + i)).any((l) => l.firebars.isNotEmpty), isTrue, reason: 'W8 missing firebars');
+    expect(List.generate(10, (i) => buildLevel(81 + i)).any((l) => l.firebars.isNotEmpty), isTrue, reason: 'W9 missing firebars');
+    expect(List.generate(10, (i) => buildLevel(91 + i)).any((l) => l.firebars.isNotEmpty), isTrue, reason: 'W10 missing firebars');
+    // Bosses in W8, W9, W10 must have boss arena firebars
+    expect(buildLevel(80).firebars.isNotEmpty, isTrue, reason: 'W8 boss missing firebar');
+    expect(buildLevel(90).firebars.isNotEmpty, isTrue, reason: 'W9 boss missing firebar');
+    expect(buildLevel(100).firebars.isNotEmpty, isTrue, reason: 'W10 boss missing firebar');
+  });
 }

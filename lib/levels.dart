@@ -3,14 +3,14 @@ import 'dart:math';
 const int kLevelRows = 15;
 const double kTile = 54.0;
 
-// 'K' = Cracked Bombable Stone Block (shatters with Solar Bomb or Dash!)
+// 'K' = Cracked Bombable Stone Block (shatters with Solar Bomb or Slam!)
 const Set<String> kSolidTiles = {
   'G', 'D', 'B', 'Q', 'P', 'C', 'K', 'X', 'F', 'T', 'H', 'O'
 };
 
 const List<String> kLevelNames = [
   'First Breeze', 'Sunny Slope', 'Clover Hop', 'Green Pipes', 'Berry Arch',
-  'Windmill Steps', 'Meadow Dash', 'Twin Bridges', 'Skyward Vine', 'Grove Titan',
+  'Windmill Steps', 'Meadow Sprint', 'Twin Bridges', 'Skyward Vine', 'Grove Titan',
   'Red Dust Run', 'Sandstone Steps', 'Mesa Leap', 'Canyon Pipes', 'Echo Bridge',
   'Sunburst Vault', 'Dune Bounce', 'Split Gorge', 'Scorpion Ridge', 'Canyon Titan',
   'Quartz Gate', 'Prism Drop', 'Lantern Run', 'Aqua Pillars', 'Glint Chasm',
@@ -71,6 +71,15 @@ class MovingPlatSpec {
   const MovingPlatSpec(this.c, this.r, this.w, this.vertical, this.amp, this.speed);
 }
 
+class FirebarSpec {
+  final int c;
+  final int r;
+  final int orbs;
+  final double speed; // rad/s (positive CW, negative CCW)
+  final double phase;
+  const FirebarSpec(this.c, this.r, this.orbs, this.speed, [this.phase = 0]);
+}
+
 class BossSpec {
   final int c;
   final int r;
@@ -88,6 +97,8 @@ class LevelData {
   final int stageInWorld;
   final String title;
   final bool isBoss;
+  final bool hasCaveRoof;
+  final bool hasLavaPits;
   final int cols;
   final List<List<String>> grid;
   final double spawnC;
@@ -101,10 +112,11 @@ class LevelData {
   final List<PropSpawn> props;
   final List<EnemySpawn> enemies;
   final List<MovingPlatSpec> movingPlatforms;
+  final List<FirebarSpec> firebars;
   final BossSpec? boss;
   final double parTime;
-  final double timeLimit; // Used in Time Attack mode!
-  final double difficultyFactor; // 0.0 -> 1.0 smooth escalation
+  final double timeLimit;
+  final double difficultyFactor;
 
   LevelData({
     required this.levelNum,
@@ -112,6 +124,8 @@ class LevelData {
     required this.stageInWorld,
     required this.title,
     required this.isBoss,
+    required this.hasCaveRoof,
+    required this.hasLavaPits,
     required this.cols,
     required this.grid,
     required this.spawnC,
@@ -125,6 +139,7 @@ class LevelData {
     required this.props,
     required this.enemies,
     required this.movingPlatforms,
+    required this.firebars,
     required this.boss,
     required this.parTime,
     required this.timeLimit,
@@ -140,7 +155,10 @@ class _Rng {
     return _s / 0x7FFFFFFF;
   }
 
-  int range(int lo, int hi) => lo + (next() * (hi - lo + 1)).floor().clamp(0, hi - lo);
+  int range(int lo, int hi) {
+    if (hi <= lo) return lo;
+    return lo + (next() * (hi - lo + 1)).floor().clamp(0, hi - lo);
+  }
 }
 
 void _fillGround(List<List<String>> g, int c0, int c1, int top, [String topCh = 'G', String bodyCh = 'D']) {
@@ -159,19 +177,35 @@ void _set(List<List<String>> g, int c, int r, String ch) {
   }
 }
 
-void _coinArc(List<GridPoint> coins, int c0, int c1, int peakR, int baseR) {
-  final span = max(1, c1 - c0);
+void _coinLine(List<GridPoint> list, int c0, int c1, int r) {
   for (int c = c0; c <= c1; c++) {
-    final t = (c - c0) / span;
-    final r = (baseR - sin(t * pi) * (baseR - peakR)).round();
-    coins.add(GridPoint(c, r));
+    list.add(GridPoint(c, r));
   }
 }
 
-void _coinLine(List<GridPoint> coins, int c0, int c1, int r) {
-  for (int c = c0; c <= c1; c++) {
-    coins.add(GridPoint(c, r));
+void _coinArc(List<GridPoint> list, int c0, int c1, int rTop, int rBot) {
+  final n = max(1, c1 - c0);
+  for (int i = 0; i <= n; i++) {
+    final t = i / n;
+    final r = (rBot - sin(t * pi) * (rBot - rTop)).round();
+    list.add(GridPoint(c0 + i, r));
   }
+}
+
+// Each biome has its own genuine Super Mario level-design archetype pool!
+List<String> _biomeChunkPool(int worldIdx) {
+  return switch (worldIdx) {
+    0 => ['meadow', 'pipe_trio', 'block_arch', 'stair_bridge', 'spring', 'crates'],
+    1 => ['pyramid', 'dune_crumbles', 'bomb_cache', 'pipes', 'dual', 'canyon_lifts'],
+    2 => ['cave_tunnel', 'spring_shaft', 'bomb_cache', 'spikes', 'dual', 'block_arch'],
+    3 => ['ice_runway', 'glacier_peaks', 'pipes', 'lift', 'crumble', 'crates'],
+    4 => ['sky_islands', 'vertical_lifts', 'spring_chain', 'dual', 'lift', 'block_arch'],
+    5 => ['temple_tower', 'ruin_courtyard', 'bomb_cache', 'dual', 'spikes', 'crumble'],
+    6 => ['coral_hops', 'spring_chain', 'sky_islands', 'pipes', 'dual', 'lift'],
+    7 => ['conveyor_lifts', 'gear_firebar', 'factory_stack', 'pipes', 'crumble', 'spikes'],
+    8 => ['lava_crumble', 'castle_firebar', 'vertical_lifts', 'bomb_cache', 'castle_spikes', 'temple_tower'],
+    _ => ['sky_islands', 'castle_firebar', 'temple_tower', 'lava_crumble', 'vertical_lifts', 'spring_chain', 'ice_runway', 'bomb_cache'],
+  };
 }
 
 LevelData buildLevel(int levelNum) {
@@ -179,9 +213,12 @@ LevelData buildLevel(int levelNum) {
   final worldIdx = idx ~/ 10;
   final stageInWorld = (idx % 10) + 1;
   final isBoss = stageInWorld == 10;
-  final diff = idx / 99.0; // Smooth gradual ramp from 0.0 (L1) to 1.0 (L100)
-  final rng = _Rng(levelNum * 7919 + worldIdx * 9753 + 1337);
   final title = kLevelNames[idx];
+  final rng = _Rng(levelNum * 7919 + worldIdx * 9753 + 1337);
+  final diff = idx / 99.0; // Smooth 0.0 -> 1.0 difficulty ramp!
+
+  final hasCaveRoof = worldIdx == 2 || worldIdx == 8; // W3 Underground Grotto & W9 Castle!
+  final hasLavaPits = worldIdx == 8; // Glowing bubbling magma at pit bottoms in W9!
 
   final coins = <GridPoint>[];
   final stars = <GridPoint>[];
@@ -189,8 +226,9 @@ LevelData buildLevel(int levelNum) {
   final props = <PropSpawn>[];
   final enemies = <EnemySpawn>[];
   final moving = <MovingPlatSpec>[];
+  final firebars = <FirebarSpec>[];
 
-  // --- 10 UNIQUE BOSS ARENAS (Levels 10, 20, ..., 100) ---
+  // --- 10 BIOME-UNIQUE BOSS ARENAS (Levels 10, 20, ..., 100) ---
   if (isBoss) {
     final cols = 38 + (worldIdx % 3) * 2;
     final grid = List.generate(kLevelRows, (_) => List.filled(cols, '.'));
@@ -200,20 +238,44 @@ LevelData buildLevel(int levelNum) {
       _set(grid, 0, r, 'O');
       _set(grid, cols - 1, r, 'O');
     }
+    if (hasCaveRoof) {
+      for (int c = 1; c < cols - 1; c++) {
+        _set(grid, c, 0, 'O');
+        if (worldIdx == 2 && (c % 5 == 0 || c % 7 == 0)) _set(grid, c, 1, 'D');
+      }
+    }
+
     final mid = cols ~/ 2;
-    final sideH = 3 + (worldIdx % 2);
+    final sideH = worldIdx == 5 ? 4 : (3 + (worldIdx % 2));
     final midH = 4 + (worldIdx % 3 == 0 ? 1 : 0);
     final leftX = 5 + (worldIdx % 2);
     final rightX = cols - 10 - (worldIdx % 2);
 
+    // Distinct arena platform geometry per biome!
+    if (worldIdx == 5 || worldIdx == 9) {
+      // Tall wall-jump temple pillars
+      for (int r = floor - 3; r < floor; r++) {
+        _set(grid, leftX + 2, r, 'B');
+        _set(grid, rightX + 1, r, 'B');
+      }
+    }
     for (int c = leftX; c <= leftX + 3; c++) {
-      _set(grid, c, floor - sideH, 'F');
+      _set(grid, c, floor - sideH, worldIdx == 8 ? 'X' : 'F');
     }
     for (int c = mid - 2; c <= mid + 2; c++) {
       _set(grid, c, floor - midH, 'F');
     }
     for (int c = rightX; c <= rightX + 3; c++) {
-      _set(grid, c, floor - sideH, 'F');
+      _set(grid, c, floor - sideH, worldIdx == 8 ? 'X' : 'F');
+    }
+
+    if (worldIdx == 4 || worldIdx == 7 || worldIdx == 9) {
+      // Active moving sky battle platform!
+      moving.add(MovingPlatSpec(mid - 2, floor - 2, 3.0, false, 4.5, 1.3 + worldIdx * 0.05));
+    }
+    if (worldIdx >= 7) {
+      // Classic Bowser-castle spinning hub Firebar in late Boss Arenas!
+      firebars.add(FirebarSpec(mid, floor - 6, 3, worldIdx == 9 ? 1.85 : 1.5));
     }
 
     _set(grid, 3, floor - 1, 'S');
@@ -224,10 +286,10 @@ LevelData buildLevel(int levelNum) {
       _set(grid, rightX + 2, floor - 1, 'C');
     }
     if (worldIdx >= 4) {
-      _set(grid, mid - 5 - (worldIdx % 2), floor - 2, 'K'); // Bombable cover!
+      _set(grid, mid - 5 - (worldIdx % 2), floor - 2, 'K');
       _set(grid, mid + 5 + (worldIdx % 2), floor - 2, 'K');
     }
-    if (worldIdx >= 6) {
+    if (worldIdx >= 6 && worldIdx != 8) {
       _set(grid, 10 + (worldIdx % 3), floor - 1, '^');
       _set(grid, cols - 12 - (worldIdx % 3), floor - 1, '^');
     }
@@ -241,13 +303,11 @@ LevelData buildLevel(int levelNum) {
       GridPoint(mid, floor - midH - 1),
       GridPoint(rightX + 1, floor - sideH - 1),
     ]);
-    // Reward chests in every Boss Arena!
     chests.addAll([
       ChestSpawn('wood', leftX + 2, floor - sideH - 1),
       ChestSpawn('silver', mid + 1, floor - midH - 1),
       ChestSpawn('gold', cols - 3, floor - 1),
     ]);
-    // Decorative torches/pillars along back wall
     for (int c = 4; c < cols - 3; c += 6) {
       props.add(PropSpawn(c, floor - 1, 1.0 + (c % 2) * 0.2, c % 3));
     }
@@ -257,46 +317,46 @@ LevelData buildLevel(int levelNum) {
     final hp = 3 + (worldIdx * 0.6).floor();
     return LevelData(
       levelNum: levelNum, worldIdx: worldIdx, stageInWorld: stageInWorld,
-      title: title, isBoss: true, cols: cols, grid: grid,
+      title: title, isBoss: true, hasCaveRoof: hasCaveRoof, hasLavaPits: hasLavaPits,
+      cols: cols, grid: grid,
       spawnC: 3.5, spawnR: floor - 2.0, goalC: cols - 4.5, goalR: floor - 1.0,
       checkpoint: null, coins: coins, stars: stars, chests: chests, props: props, enemies: enemies,
-      movingPlatforms: moving,
-      boss: BossSpec(mid + 6, floor - 2, hp, 70 + worldIdx * 3.5, 2, cols - 3, max(2.2, 3.6 - worldIdx * 0.12)),
+      movingPlatforms: moving, firebars: firebars,
+      boss: BossSpec(mid + 6, floor - 2, hp, 68 + worldIdx * 3.5, 2, cols - 3, max(2.2, 3.6 - worldIdx * 0.12)),
       parTime: 55 + worldIdx * 5,
       timeLimit: 110 + worldIdx * 8,
       difficultyFactor: diff,
     );
   }
 
-  // --- 90 UNIQUE ADVENTURE STAGES (Smoothly Escalating Difficulty!) ---
-  final chunkCount = 6 + (worldIdx * 0.4).floor() + (stageInWorld >= 6 ? 1 : 0);
-  final maxGap = worldIdx < 2 ? 2 : (worldIdx < 6 ? 3 : 4); // Gentle start -> richer late challenge!
-  final pool = <String>['meadow', 'pipes', 'stairs', 'crates', 'spring', 'dual', 'bomb_cache'];
-  if (worldIdx >= 1 || stageInWorld >= 3) pool.add('pyramid');
-  if (worldIdx >= 1 || stageInWorld >= 4) pool.add('spikes');
-  if (worldIdx >= 2 || stageInWorld >= 5) pool.add('crumble');
-  if (worldIdx >= 2 || stageInWorld >= 6) pool.add('lift');
+  // --- 90 BIOME-SIGNATURE ADVENTURE STAGES (Mario 4-Beat Pacing!) ---
+  final chunkCount = 6 + (worldIdx * 0.35).floor() + (stageInWorld >= 6 ? 1 : 0);
+  final maxGap = worldIdx < 2 ? 2 : (worldIdx < 6 ? 3 : 4);
+  final pool = _biomeChunkPool(worldIdx);
 
-  final maxCols = 26 + chunkCount * 16 + 20;
+  final maxCols = 32 + chunkCount * 16 + 24;
   final grid = List.generate(kLevelRows, (_) => List.filled(maxCols, '.'));
   int curC = 0;
-  int curY = rng.next() > 0.5 ? 11 : 12;
+  int curY = worldIdx == 4 ? 10 : (rng.next() > 0.5 ? 11 : 12);
   GridPoint? checkpoint;
   final starCands = <GridPoint>[];
   final chestCands = <ChestSpawn>[];
 
-  // Safe welcoming opening runway with first scenic prop & welcome coins
+  // BEAT 1: Welcoming biome intro runway showing the biome's theme immediately!
   _fillGround(grid, 0, 7, curY);
   props.add(PropSpawn(1, curY - 1, 1.05, 0));
   props.add(PropSpawn(5, curY - 1, 0.85, 1));
   _coinLine(coins, 3, 5, curY - 2);
+  if (worldIdx == 0) {
+    _set(grid, 6, curY - 3, 'Q'); // Classic Mario 1-1 opening ? block!
+  }
   curC = 8;
 
   String prevType = '';
   for (int i = 0; i < chunkCount; i++) {
     String type;
     if (i == 0) {
-      type = rng.next() > 0.4 ? 'meadow' : 'pipes';
+      type = pool.first; // Always teach this biome's SIGNATURE set-piece first!
     } else if (i == chunkCount ~/ 2) {
       type = 'checkpoint';
     } else {
@@ -308,7 +368,7 @@ LevelData buildLevel(int levelNum) {
     if (type == 'checkpoint') {
       _fillGround(grid, curC, curC + 8, curY);
       checkpoint = GridPoint(curC + 3, curY - 1);
-      _set(grid, curC + 5, curY - 3, 'P'); // Shield/Bomb refill block right at checkpoint!
+      _set(grid, curC + 5, curY - 3, 'P');
       chestCands.add(ChestSpawn('wood', curC + 7, curY - 1));
       props.add(PropSpawn(curC + 1, curY - 1, 1.0, 2));
       _coinLine(coins, curC + 1, curC + 2, curY - 2);
@@ -317,12 +377,12 @@ LevelData buildLevel(int levelNum) {
     }
 
     switch (type) {
+      // --- OVERWORLD / CLASSIC MARIO CHUNKS ---
       case 'meadow':
         final len = rng.range(9, 12);
-        final ny = curY == 12 ? (rng.next() > 0.45 ? 11 : 12) : (rng.next() > 0.5 ? 12 : 11);
+        final ny = curY == 12 ? 11 : 12;
         _fillGround(grid, curC, curC + len - 1, ny);
-        props.add(PropSpawn(curC + 1, ny - 1, 1.1, rng.range(0, 2)));
-        props.add(PropSpawn(curC + len - 2, ny - 1, 0.85, rng.range(0, 2)));
+        props.add(PropSpawn(curC + 1, ny - 1, 1.1, 0));
         final mid = curC + len ~/ 2;
         _set(grid, mid - 2, ny - 3, 'B');
         _set(grid, mid - 1, ny - 3, 'Q');
@@ -331,15 +391,371 @@ LevelData buildLevel(int levelNum) {
         _set(grid, mid + 2, ny - 3, 'B');
         _coinArc(coins, mid - 2, mid + 2, ny - 6, ny - 5);
         starCands.add(GridPoint(mid, ny - 6));
-        enemies.add(EnemySpawn(worldIdx >= 1 && rng.next() > 0.55 ? 'beetle' : 'puff', curC + len - 3, ny - 1, curC + 1, curC + len - 2));
-        if (diff > 0.55 && len >= 11) {
-          enemies.add(EnemySpawn('puff', curC + 3, ny - 1, curC + 1, mid));
-        }
+        enemies.add(EnemySpawn(worldIdx >= 1 && rng.next() > 0.5 ? 'beetle' : 'puff', curC + len - 3, ny - 1, curC + 1, curC + len - 2));
         curY = ny;
         curC += len;
         break;
+
+      case 'pipe_trio':
+        // Classic Mario 1-1 ascending green pipe trio!
+        _fillGround(grid, curC, curC + 13, curY);
+        final pHeights = [1, 2, 3];
+        for (int k = 0; k < 3; k++) {
+          final px = curC + 2 + k * 4;
+          final ph = pHeights[k];
+          for (int h = 1; h < ph; h++) {
+            _set(grid, px, curY - h, 'H');
+          }
+          _set(grid, px, curY - ph, 'T');
+          _coinArc(coins, px - 1, px + 1, curY - ph - 2, curY - ph - 1);
+          if (k < 2) {
+            enemies.add(EnemySpawn('puff', px + 2, curY - 1, px + 1, px + 3));
+          }
+        }
+        starCands.add(GridPoint(curC + 10, curY - 5));
+        chestCands.add(ChestSpawn('wood', curC + 12, curY - 1));
+        curC += 14;
+        break;
+
+      case 'block_arch':
+        // Iconic Mario dual-tier block arch (safe lower path + high coin/chest reward path!)
+        _fillGround(grid, curC, curC + 11, curY);
+        for (int c = curC + 2; c <= curC + 9; c++) {
+          if (c == curC + 4 || c == curC + 7) {
+            _set(grid, c, curY - 3, 'Q');
+          } else if (c == curC + 5) {
+            _set(grid, c, curY - 3, 'P');
+          } else {
+            _set(grid, c, curY - 3, 'B');
+          }
+        }
+        for (int c = curC + 4; c <= curC + 7; c++) {
+          _set(grid, c, curY - 6, 'F');
+        }
+        _coinLine(coins, curC + 4, curC + 7, curY - 7);
+        chestCands.add(ChestSpawn(diff > 0.35 ? 'silver' : 'wood', curC + 6, curY - 7));
+        starCands.add(GridPoint(curC + 5, curY - 8));
+        enemies.add(EnemySpawn('beetle', curC + 8, curY - 1, curC + 1, curC + 10));
+        curC += 12;
+        break;
+
+      case 'stair_bridge':
+        // Classic Mario brick staircase gap!
+        _fillGround(grid, curC, curC + 4, curY);
+        _set(grid, curC + 2, curY - 1, 'B');
+        _set(grid, curC + 3, curY - 1, 'B');
+        _set(grid, curC + 3, curY - 2, 'B');
+        _set(grid, curC + 4, curY - 1, 'B');
+        _set(grid, curC + 4, curY - 2, 'B');
+        _set(grid, curC + 4, curY - 3, 'B');
+        final gap = min(3, maxGap);
+        _coinArc(coins, curC + 4, curC + 5 + gap, curY - 5, curY - 3);
+        starCands.add(GridPoint(curC + 4 + gap ~/ 2, curY - 6));
+        _fillGround(grid, curC + 5 + gap, curC + 9 + gap, curY);
+        _set(grid, curC + 5 + gap, curY - 1, 'B');
+        _set(grid, curC + 5 + gap, curY - 2, 'B');
+        _set(grid, curC + 6 + gap, curY - 1, 'B');
+        curC += 10 + gap;
+        break;
+
+      // --- DESERT / CANYON ARCHETYPE (W2) ---
+      case 'pyramid':
+        _fillGround(grid, curC, curC + 12, curY);
+        for (int row = 0; row < 4; row++) {
+          for (int c = curC + 2 + row; c <= curC + 10 - row; c++) {
+            _set(grid, c, curY - 1 - row, 'B');
+          }
+        }
+        chestCands.add(ChestSpawn('gold', curC + 6, curY - 5));
+        _coinArc(coins, curC + 3, curC + 9, curY - 7, curY - 5);
+        starCands.add(GridPoint(curC + 6, curY - 7));
+        props.add(PropSpawn(curC + 1, curY - 1, 1.0, 0));
+        enemies.add(EnemySpawn('beetle', curC + 11, curY - 1, curC + 10, curC + 12));
+        curC += 13;
+        break;
+
+      case 'dune_crumbles':
+        _fillGround(grid, curC, curC + 2, curY);
+        for (int k = 0; k < 5; k++) {
+          _set(grid, curC + 3 + k, curY, 'X');
+        }
+        _coinLine(coins, curC + 3, curC + 7, curY - 2);
+        starCands.add(GridPoint(curC + 5, curY - 4));
+        _fillGround(grid, curC + 8, curC + 12, curY);
+        _set(grid, curC + 10, curY - 1, '^');
+        _set(grid, curC + 10, curY - 3, 'Q');
+        enemies.add(EnemySpawn('bat', curC + 5, curY - 5, curC + 2, curC + 10));
+        curC += 13;
+        break;
+
+      case 'canyon_lifts':
+        _fillGround(grid, curC, curC + 2, curY);
+        moving.add(MovingPlatSpec(curC + 3, curY - 1, 3.0, true, 1.6, 1.15 + diff * 0.45));
+        _set(grid, curC + 6, curY - 4, 'F');
+        _set(grid, curC + 7, curY - 4, 'F');
+        _set(grid, curC + 8, curY - 4, 'F');
+        chestCands.add(ChestSpawn('silver', curC + 7, curY - 5));
+        _coinLine(coins, curC + 6, curC + 8, curY - 6);
+        starCands.add(GridPoint(curC + 7, curY - 7));
+        _fillGround(grid, curC + 8, curC + 12, curY);
+        curC += 13;
+        break;
+
+      // --- UNDERGROUND GROTTO (W3) ---
+      case 'cave_tunnel':
+        _fillGround(grid, curC, curC + 13, curY);
+        // Sculpted subterranean stone ceiling & hidden upper gem ledge!
+        for (int c = curC + 2; c <= curC + 11; c++) {
+          _set(grid, c, curY - 5, 'O');
+        }
+        _set(grid, curC + 4, curY - 2, 'B');
+        _set(grid, curC + 5, curY - 2, 'Q');
+        _set(grid, curC + 6, curY - 2, 'P');
+        _set(grid, curC + 8, curY - 1, 'K');
+        _set(grid, curC + 8, curY - 2, 'K');
+        _coinLine(coins, curC + 3, curC + 10, curY - 7); // Secret upper cave route!
+        chestCands.add(ChestSpawn('silver', curC + 9, curY - 6));
+        starCands.add(GridPoint(curC + 6, curY - 7));
+        enemies.add(EnemySpawn('bat', curC + 5, curY - 3, curC + 2, curC + 11));
+        enemies.add(EnemySpawn('beetle', curC + 10, curY - 1, curC + 9, curC + 12));
+        curC += 14;
+        break;
+
+      case 'spring_shaft':
+        _fillGround(grid, curC, curC + 4, curY);
+        _set(grid, curC + 2, curY - 1, 'S');
+        for (int r = curY - 5; r < curY; r++) {
+          _set(grid, curC + 4, r, 'O');
+        }
+        _fillGround(grid, curC + 5, curC + 10, max(9, curY - 3));
+        _coinArc(coins, curC + 2, curC + 6, curY - 7, curY - 4);
+        starCands.add(GridPoint(curC + 6, curY - 6));
+        chestCands.add(ChestSpawn('wood', curC + 8, max(9, curY - 3) - 1));
+        enemies.add(EnemySpawn('puff', curC + 9, max(9, curY - 3) - 1, curC + 6, curC + 10));
+        curY = max(9, curY - 3);
+        curC += 11;
+        break;
+
+      // --- FROST PEAK (W4) ---
+      case 'ice_runway':
+        // High-momentum slippery ice slide with rhythmic spike hops & low coins!
+        _fillGround(grid, curC, curC + 14, curY);
+        _set(grid, curC + 4, curY - 1, '^');
+        _set(grid, curC + 9, curY - 1, '^');
+        _set(grid, curC + 10, curY - 1, '^');
+        _set(grid, curC + 7, curY - 3, 'Q');
+        _coinLine(coins, curC + 2, curC + 3, curY - 2);
+        _coinArc(coins, curC + 3, curC + 5, curY - 4, curY - 2);
+        _coinArc(coins, curC + 8, curC + 11, curY - 4, curY - 2);
+        starCands.add(GridPoint(curC + 10, curY - 5));
+        enemies.add(EnemySpawn('beetle', curC + 6, curY - 1, curC + 5, curC + 8));
+        props.add(PropSpawn(curC + 1, curY - 1, 1.15, 0));
+        props.add(PropSpawn(curC + 13, curY - 1, 1.0, 2));
+        curC += 15;
+        break;
+
+      case 'glacier_peaks':
+        _fillGround(grid, curC, curC + 3, curY);
+        final pk1 = max(9, curY - 2);
+        _fillGround(grid, curC + 4, curC + 6, pk1);
+        _set(grid, curC + 5, pk1 - 3, 'P');
+        final pk2 = max(8, curY - 3);
+        _fillGround(grid, curC + 8, curC + 10, pk2);
+        chestCands.add(ChestSpawn('gold', curC + 9, pk2 - 1));
+        _fillGround(grid, curC + 11, curC + 14, curY);
+        _coinArc(coins, curC + 3, curC + 11, pk2 - 2, curY - 2);
+        starCands.add(GridPoint(curC + 9, pk2 - 4));
+        curC += 15;
+        break;
+
+      // --- CLOUD CITADEL / SKY ATHLETIC (W5, W7, W10) ---
+      case 'sky_islands':
+        // True Mario Athletic sky level: NO continuous floor, pure floating sky-decks!
+        _fillGround(grid, curC, curC + 2, curY);
+        for (int k = 0; k < 3; k++) {
+          final ic = curC + 4 + k * 4;
+          final ir = curY - 1 - (k % 2);
+          _set(grid, ic, ir, 'F');
+          _set(grid, ic + 1, ir, 'F');
+          _set(grid, ic + 2, ir, 'F');
+          _coinArc(coins, ic - 1, ic + 2, ir - 3, ir - 1);
+          if (k == 1) {
+            enemies.add(EnemySpawn('bat', ic + 1, ir - 3, ic - 2, ic + 4));
+            chestCands.add(ChestSpawn('silver', ic + 1, ir - 1));
+          }
+        }
+        starCands.add(GridPoint(curC + 9, curY - 5));
+        _fillGround(grid, curC + 16, curC + 18, curY);
+        curC += 19;
+        break;
+
+      case 'vertical_lifts':
+        _fillGround(grid, curC, curC + 2, curY);
+        moving.add(MovingPlatSpec(curC + 3, curY - 2, 3.0, true, 2.0, 1.3 + diff * 0.4));
+        moving.add(MovingPlatSpec(curC + 7, curY - 3, 3.0, true, 1.8, -1.2 - diff * 0.35));
+        _coinArc(coins, curC + 3, curC + 10, curY - 6, curY - 3);
+        starCands.add(GridPoint(curC + 8, curY - 6));
+        _fillGround(grid, curC + 11, curC + 13, curY);
+        curC += 14;
+        break;
+
+      case 'spring_chain':
+        _fillGround(grid, curC, curC + 2, curY);
+        _set(grid, curC + 2, curY - 1, 'S');
+        for (int c = curC + 4; c <= curC + 7; c++) {
+          _set(grid, c, curY - 3, 'F');
+        }
+        _set(grid, curC + 6, curY - 4, 'S');
+        for (int c = curC + 8; c <= curC + 11; c++) {
+          _set(grid, c, curY - 5, 'F');
+        }
+        chestCands.add(ChestSpawn('gold', curC + 10, curY - 6));
+        _coinArc(coins, curC + 2, curC + 10, curY - 8, curY - 4);
+        starCands.add(GridPoint(curC + 10, curY - 8));
+        _fillGround(grid, curC + 9, curC + 13, curY);
+        curC += 14;
+        break;
+
+      // --- MOSSY RUINS / JUNGLE TEMPLE (W6) ---
+      case 'temple_tower':
+        // Tall vertical climbable tower encouraging Wall-Jumping + reward Gold Chest at summit!
+        _fillGround(grid, curC, curC + 11, curY);
+        for (int r = curY - 4; r < curY; r++) {
+          _set(grid, curC + 5, r, 'O');
+          _set(grid, curC + 6, r, 'O');
+        }
+        _set(grid, curC + 2, curY - 2, 'F');
+        _set(grid, curC + 3, curY - 2, 'F');
+        _set(grid, curC + 8, curY - 2, 'F');
+        _set(grid, curC + 9, curY - 2, 'F');
+        chestCands.add(ChestSpawn('gold', curC + 5, curY - 5));
+        _coinArc(coins, curC + 2, curC + 9, curY - 7, curY - 4);
+        starCands.add(GridPoint(curC + 6, curY - 7));
+        enemies.add(EnemySpawn('puff', curC + 3, curY - 1, curC + 1, curC + 4));
+        enemies.add(EnemySpawn('beetle', curC + 8, curY - 1, curC + 7, curC + 10));
+        curC += 12;
+        break;
+
+      case 'ruin_courtyard':
+        _fillGround(grid, curC, curC + 12, curY);
+        _set(grid, curC + 2, curY - 1, 'O');
+        _set(grid, curC + 2, curY - 2, 'O');
+        _set(grid, curC + 10, curY - 1, 'O');
+        _set(grid, curC + 10, curY - 2, 'O');
+        for (int c = curC + 3; c <= curC + 9; c++) {
+          _set(grid, c, curY - 4, 'F');
+        }
+        _set(grid, curC + 5, curY - 1, '^');
+        _set(grid, curC + 7, curY - 1, '^');
+        _coinLine(coins, curC + 4, curC + 8, curY - 5);
+        chestCands.add(ChestSpawn('silver', curC + 6, curY - 5));
+        starCands.add(GridPoint(curC + 6, curY - 7));
+        enemies.add(EnemySpawn('bat', curC + 6, curY - 6, curC + 2, curC + 10));
+        curC += 13;
+        break;
+
+      // --- CORAL ATOLL (W7) ---
+      case 'coral_hops':
+        _fillGround(grid, curC, curC + 2, curY);
+        for (int k = 0; k < 4; k++) {
+          final ic = curC + 4 + k * 3;
+          final ir = curY - (k.isEven ? 1 : 2);
+          _set(grid, ic, ir, 'O');
+          _set(grid, ic + 1, ir, 'O');
+          _coinLine(coins, ic, ic + 1, ir - 2);
+        }
+        props.add(PropSpawn(curC + 1, curY - 1, 1.1, 0));
+        starCands.add(GridPoint(curC + 10, curY - 5));
+        chestCands.add(ChestSpawn('silver', curC + 14, curY - 2));
+        _fillGround(grid, curC + 16, curC + 19, curY);
+        curC += 20;
+        break;
+
+      // --- CLOCKWORK FOUNDRY & MAGMA FORGE (W8, W9, W10) ---
+      case 'gear_firebar':
+      case 'castle_firebar':
+        _fillGround(grid, curC, curC + 13, curY);
+        final hubC = curC + 6;
+        final hubR = curY - 3;
+        _set(grid, hubC, hubR, 'O');
+        firebars.add(FirebarSpec(
+          hubC,
+          hubR,
+          worldIdx >= 8 ? 4 : 3,
+          (worldIdx >= 8 ? 1.85 : 1.45) * (rng.next() > 0.5 ? 1 : -1),
+          rng.next() * pi,
+        ));
+        _set(grid, curC + 3, curY - 4, 'B');
+        _set(grid, curC + 4, curY - 4, 'Q');
+        _set(grid, curC + 8, curY - 4, 'Q');
+        _set(grid, curC + 9, curY - 4, 'B');
+        _coinArc(coins, curC + 3, curC + 9, curY - 6, curY - 5);
+        starCands.add(GridPoint(hubC, curY - 7));
+        if (worldIdx >= 8) {
+          enemies.add(EnemySpawn('beetle', curC + 11, curY - 1, curC + 9, curC + 12));
+        }
+        curC += 14;
+        break;
+
+      case 'conveyor_lifts':
+        _fillGround(grid, curC, curC + 2, curY);
+        moving.add(MovingPlatSpec(curC + 3, curY - 1, 3.0, false, 1.8, 1.45 + diff * 0.35));
+        moving.add(MovingPlatSpec(curC + 8, curY - 2, 3.0, false, 1.8, -1.55 - diff * 0.35));
+        _coinLine(coins, curC + 4, curC + 10, curY - 4);
+        starCands.add(GridPoint(curC + 7, curY - 5));
+        _fillGround(grid, curC + 12, curC + 15, curY);
+        chestCands.add(ChestSpawn('silver', curC + 14, curY - 1));
+        curC += 16;
+        break;
+
+      case 'factory_stack':
+        _fillGround(grid, curC, curC + 10, curY);
+        _set(grid, curC + 4, curY - 1, 'C');
+        _set(grid, curC + 4, curY - 2, 'K');
+        _set(grid, curC + 5, curY - 1, 'C');
+        _set(grid, curC + 5, curY - 2, 'C');
+        _set(grid, curC + 6, curY - 1, 'K');
+        _set(grid, curC + 5, curY - 4, 'Q');
+        _set(grid, curC + 6, curY - 4, 'P');
+        chestCands.add(ChestSpawn('gold', curC + 8, curY - 1));
+        _coinArc(coins, curC + 3, curC + 7, curY - 6, curY - 4);
+        starCands.add(GridPoint(curC + 5, curY - 6));
+        enemies.add(EnemySpawn('beetle', curC + 2, curY - 1, curC + 1, curC + 3));
+        curC += 11;
+        break;
+
+      case 'lava_crumble':
+        // Intense castle crumbling-bridge gauntlet directly over glowing lava pits!
+        _fillGround(grid, curC, curC + 2, curY);
+        _set(grid, curC + 3, curY, 'X');
+        _set(grid, curC + 4, curY, 'X');
+        _set(grid, curC + 6, curY, 'X');
+        _set(grid, curC + 7, curY, 'X');
+        _set(grid, curC + 9, curY, 'X');
+        _set(grid, curC + 10, curY, 'X');
+        _coinArc(coins, curC + 3, curC + 10, curY - 3, curY - 2);
+        starCands.add(GridPoint(curC + 6, curY - 4));
+        _fillGround(grid, curC + 11, curC + 14, curY);
+        enemies.add(EnemySpawn('bat', curC + 6, curY - 5, curC + 2, curC + 11));
+        curC += 15;
+        break;
+
+      case 'castle_spikes':
+        _fillGround(grid, curC, curC + 11, curY);
+        _set(grid, curC + 3, curY - 1, '^');
+        _set(grid, curC + 4, curY - 1, '^');
+        _set(grid, curC + 7, curY - 1, '^');
+        _set(grid, curC + 8, curY - 1, '^');
+        _set(grid, curC + 5, curY - 3, 'F');
+        _set(grid, curC + 6, curY - 3, 'F');
+        _coinLine(coins, curC + 5, curC + 6, curY - 4);
+        starCands.add(GridPoint(curC + 6, curY - 5));
+        chestCands.add(ChestSpawn('silver', curC + 10, curY - 1));
+        curC += 12;
+        break;
+
+      // --- SHARED RICH SET-PIECES ---
       case 'bomb_cache':
-        // Secret cracked stone vault rewarding Solar Bombs & Silver/Gold Chests!
         _fillGround(grid, curC, curC + 10, curY);
         _set(grid, curC + 4, curY - 1, 'K');
         _set(grid, curC + 4, curY - 2, 'K');
@@ -353,6 +769,7 @@ LevelData buildLevel(int levelNum) {
         props.add(PropSpawn(curC + 2, curY - 1, 0.95, 1));
         curC += 11;
         break;
+
       case 'pipes':
         final len = rng.range(10, 12);
         _fillGround(grid, curC, curC + len - 1, curY);
@@ -373,22 +790,7 @@ LevelData buildLevel(int levelNum) {
         starCands.add(GridPoint(p2, curY - h2 - 2));
         curC += len;
         break;
-      case 'stairs':
-        _fillGround(grid, curC, curC + 9, curY);
-        _set(grid, curC + 2, curY - 1, 'B');
-        _set(grid, curC + 3, curY - 1, 'B');
-        _set(grid, curC + 3, curY - 2, 'B');
-        _set(grid, curC + 4, curY - 1, 'B');
-        _set(grid, curC + 4, curY - 2, 'B');
-        _set(grid, curC + 4, curY - 3, 'B');
-        _set(grid, curC + 6, curY - 2, 'Q');
-        _set(grid, curC + 7, curY - 2, 'B');
-        _set(grid, curC + 8, curY - 1, 'B');
-        _coinArc(coins, curC + 2, curC + 7, curY - 5, curY - 3);
-        starCands.add(GridPoint(curC + 4, curY - 5));
-        if (diff > 0.15) enemies.add(EnemySpawn('bat', curC + 6, curY - 5, curC + 2, curC + 9));
-        curC += 10;
-        break;
+
       case 'crates':
         _fillGround(grid, curC, curC + 9, curY);
         for (int c = curC + 3; c <= curC + 6; c++) {
@@ -403,6 +805,7 @@ LevelData buildLevel(int levelNum) {
         enemies.add(EnemySpawn('beetle', curC + 8, curY - 1, curC + 7, curC + 9));
         curC += 10;
         break;
+
       case 'spring':
         final gap = min(4, maxGap);
         _fillGround(grid, curC, curC + 2, curY);
@@ -418,6 +821,7 @@ LevelData buildLevel(int levelNum) {
         _set(grid, curC + 5 + gap, curY - 3, 'Q');
         curC += 8 + gap;
         break;
+
       case 'crumble':
         final gl = rng.range(4, diff > 0.5 ? 6 : 5);
         _fillGround(grid, curC, curC + 1, curY);
@@ -429,6 +833,7 @@ LevelData buildLevel(int levelNum) {
         _fillGround(grid, curC + 2 + gl, curC + 4 + gl, curY);
         curC += gl + 5;
         break;
+
       case 'lift':
         final gap = rng.range(5, 7);
         _fillGround(grid, curC, curC + 2, curY);
@@ -438,6 +843,7 @@ LevelData buildLevel(int levelNum) {
         _fillGround(grid, curC + 3 + gap, curC + 6 + gap, curY);
         curC += gap + 7;
         break;
+
       case 'dual':
         _fillGround(grid, curC, curC + 11, curY);
         _set(grid, curC + 1, curY - 2, 'B');
@@ -451,7 +857,8 @@ LevelData buildLevel(int levelNum) {
         enemies.add(EnemySpawn(rng.next() > 0.4 ? 'beetle' : 'puff', curC + 5, curY - 1, curC + 2, curC + 10));
         curC += 12;
         break;
-      case 'spikes':
+
+      default: // spikes
         _fillGround(grid, curC, curC + 10, curY);
         _set(grid, curC + 3, curY - 1, '^');
         _set(grid, curC + 7, curY - 1, '^');
@@ -462,19 +869,6 @@ LevelData buildLevel(int levelNum) {
         _coinArc(coins, curC + 6, curC + 8, curY - 4, curY - 2);
         starCands.add(GridPoint(curC + 7, curY - 5));
         curC += 11;
-        break;
-      default: // pyramid
-        final gap = i > 0 ? rng.range(2, min(3, maxGap)) : 2;
-        _fillGround(grid, curC, curC + 2, curY);
-        final uy = max(10, curY - 1);
-        _fillGround(grid, curC + 3 + gap, curC + 5 + gap, uy);
-        _set(grid, curC + 4 + gap, uy - 3, 'Q');
-        _fillGround(grid, curC + 6 + gap, curC + 10 + gap, curY);
-        props.add(PropSpawn(curC + 8 + gap, curY - 1, 1.0, 0));
-        enemies.add(EnemySpawn('bat', curC + 4 + gap, uy - 4, curC + 1, curC + 9 + gap));
-        _coinArc(coins, curC + 2, curC + 4 + gap, uy - 3, curY - 2);
-        starCands.add(GridPoint(curC + 4 + gap, uy - 5));
-        curC += 11 + gap;
     }
 
     if (i < chunkCount - 1 && rng.next() > 0.66) {
@@ -506,21 +900,31 @@ LevelData buildLevel(int levelNum) {
     chests.add(ChestSpawn('silver', max(10, curC - 5), curY - 1));
   }
 
-  // Goal runway & Solar Portal
+  // BEAT 4: Iconic Mario Ascending Victory Staircase into the Solar Goal Portal!
   final goalStart = curC;
-  _fillGround(grid, goalStart, goalStart + 10, curY);
-  props.add(PropSpawn(goalStart + 9, curY - 1, 1.15, 0));
-  _set(grid, goalStart + 1, curY - 1, 'B');
-  _set(grid, goalStart + 2, curY - 1, 'B');
-  _set(grid, goalStart + 2, curY - 2, 'B');
-  _coinLine(coins, goalStart + 3, goalStart + 5, curY - 2);
-  final finalCols = goalStart + 11;
+  _fillGround(grid, goalStart, goalStart + 11, curY);
+  props.add(PropSpawn(goalStart + 10, curY - 1, 1.15, 0));
+  for (int step = 0; step < 4; step++) {
+    for (int h = 0; h <= step; h++) {
+      _set(grid, goalStart + 1 + step, curY - 1 - h, 'B');
+    }
+  }
+  _coinArc(coins, goalStart + 1, goalStart + 6, curY - 6, curY - 2);
+  final finalCols = goalStart + 12;
   final trimmed = grid.map((r) => r.sublist(0, finalCols)).toList();
+
+  // Add cave / castle ceiling stone roof along W3 Crystal Grotto & W9 Magma Forge!
+  if (hasCaveRoof) {
+    for (int c = 0; c < finalCols; c++) {
+      _set(trimmed, c, 0, 'O');
+      if (worldIdx == 2 && (c % 6 == 0 || c % 9 == 0)) _set(trimmed, c, 1, 'D');
+    }
+  }
 
   GridPoint sanitize(GridPoint pt) {
     final c = pt.c.clamp(1, finalCols - 2);
-    int r = pt.r.clamp(1, kLevelRows - 2);
-    while (r > 1 && kSolidTiles.contains(trimmed[r][c])) {
+    int r = pt.r.clamp(hasCaveRoof ? 2 : 1, kLevelRows - 2);
+    while (r > (hasCaveRoof ? 2 : 1) && kSolidTiles.contains(trimmed[r][c])) {
       r--;
     }
     return GridPoint(c, r);
@@ -528,12 +932,10 @@ LevelData buildLevel(int levelNum) {
 
   final cleanChests = chests.map((ch) {
     int c = ch.c.clamp(2, finalCols - 3);
-    int r = ch.r.clamp(1, kLevelRows - 2);
-    // Move up if inside solid tile
-    while (r > 1 && kSolidTiles.contains(trimmed[r][c])) {
+    int r = ch.r.clamp(hasCaveRoof ? 2 : 1, kLevelRows - 2);
+    while (r > (hasCaveRoof ? 2 : 1) && kSolidTiles.contains(trimmed[r][c])) {
       r--;
     }
-    // Snap down onto solid ground so no chest ever floats in mid-air
     int drop = r;
     while (drop + 1 < kLevelRows && !kSolidTiles.contains(trimmed[drop + 1][c])) {
       drop++;
@@ -541,11 +943,10 @@ LevelData buildLevel(int levelNum) {
     if (drop + 1 < kLevelRows && kSolidTiles.contains(trimmed[drop + 1][c])) {
       return ChestSpawn(ch.tier, c, drop);
     }
-    // Column was over a pit — search outward for nearest solid ground
     for (int d = 1; d < 12; d++) {
       for (final nc in [c - d, c + d]) {
         if (nc < 2 || nc >= finalCols - 2) continue;
-        for (int nr = 1; nr < kLevelRows - 1; nr++) {
+        for (int nr = (hasCaveRoof ? 2 : 1); nr < kLevelRows - 1; nr++) {
           if (!kSolidTiles.contains(trimmed[nr][nc]) && kSolidTiles.contains(trimmed[nr + 1][nc])) {
             return ChestSpawn(ch.tier, nc, nr);
           }
@@ -556,17 +957,18 @@ LevelData buildLevel(int levelNum) {
   }).toList();
 
   double spawnR = 9.0;
-  for (int r = 0; r < kLevelRows; r++) {
+  for (int r = (hasCaveRoof ? 2 : 0); r < kLevelRows; r++) {
     if (kSolidTiles.contains(trimmed[r][2])) {
-      spawnR = max(1.0, r - 1.5);
+      spawnR = max(hasCaveRoof ? 2.5 : 1.0, r - 1.5);
       break;
     }
   }
 
   return LevelData(
     levelNum: levelNum, worldIdx: worldIdx, stageInWorld: stageInWorld,
-    title: title, isBoss: false, cols: finalCols, grid: trimmed,
-    spawnC: 2.5, spawnR: spawnR, goalC: goalStart + 6.5, goalR: curY - 1.0,
+    title: title, isBoss: false, hasCaveRoof: hasCaveRoof, hasLavaPits: hasLavaPits,
+    cols: finalCols, grid: trimmed,
+    spawnC: 2.5, spawnR: spawnR, goalC: goalStart + 7.5, goalR: curY - 1.0,
     checkpoint: checkpoint,
     coins: coins.map(sanitize).toList(),
     stars: stars.map(sanitize).toList(),
@@ -574,9 +976,10 @@ LevelData buildLevel(int levelNum) {
     props: props.where((p) => p.c >= 0 && p.c < finalCols).toList(),
     enemies: enemies,
     movingPlatforms: moving,
+    firebars: firebars,
     boss: null,
     parTime: 35 + finalCols * 0.55,
-    timeLimit: max(55, 42 + finalCols * 0.85 - diff * 18), // Gradually tighter in Time Attack!
+    timeLimit: max(58, 45 + finalCols * 0.85 - diff * 18),
     difficultyFactor: diff,
   );
 }
