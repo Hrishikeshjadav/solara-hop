@@ -489,8 +489,8 @@ class _GameScreenState extends State<GameScreen>
         fit: StackFit.expand,
         children: [
           Opacity(
-            opacity: 0.28,
-            child: Image.asset('assets/images/bg_0.jpg', fit: BoxFit.cover),
+            opacity: 0.62,
+            child: Image.asset('assets/images/bg_loading.jpg', fit: BoxFit.cover),
           ),
           SafeArea(
             child: Center(
@@ -531,7 +531,7 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v3.5',
+                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v3.6',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
@@ -587,7 +587,7 @@ class _GameScreenState extends State<GameScreen>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset('assets/images/bg_4.jpg', fit: BoxFit.cover),
+            Image.asset('assets/images/bg_welcome.jpg', fit: BoxFit.cover),
             Container(
               decoration: const BoxDecoration(
                 gradient: LinearGradient(
@@ -712,7 +712,7 @@ class _GameScreenState extends State<GameScreen>
     return Stack(
       fit: StackFit.expand,
       children: [
-        Image.asset('assets/images/bg_9.jpg', fit: BoxFit.cover),
+        Image.asset('assets/images/bg_menu.jpg', fit: BoxFit.cover),
         Container(color: const Color(0x70060B1E)),
         SafeArea(
           child: Padding(
@@ -1312,20 +1312,23 @@ class _GameScreenState extends State<GameScreen>
     Widget? headerRight,
     required Widget child,
   }) {
-    return Container(
-      color: const Color(0xC2061222),
-      child: SafeArea(
-        child: Center(
-          child: Container(
-            constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
-            margin: const EdgeInsets.all(10),
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: const Color(0xF50B1D33),
-              borderRadius: BorderRadius.circular(22),
-              border: Border.all(color: Colors.white30, width: 1.4),
-              boxShadow: const [BoxShadow(blurRadius: 30, color: Colors.black87)],
-            ),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/images/bg_modal.jpg', fit: BoxFit.cover),
+        Container(color: const Color(0xA6061222)),
+        SafeArea(
+          child: Center(
+            child: Container(
+              constraints: BoxConstraints(maxWidth: maxWidth, maxHeight: maxHeight),
+              margin: const EdgeInsets.all(10),
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: const Color(0xE80B1D33),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(color: Colors.white30, width: 1.4),
+                boxShadow: const [BoxShadow(blurRadius: 30, color: Colors.black87)],
+              ),
             child: Column(
               children: [
                 Row(
@@ -1353,6 +1356,7 @@ class _GameScreenState extends State<GameScreen>
           ),
         ),
       ),
+      ],
     );
   }
 

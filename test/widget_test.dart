@@ -279,4 +279,40 @@ void main() {
     expect(save.endlessBestScore, greaterThanOrEqualTo(0));
     expect(save.endlessBestKills, greaterThanOrEqualTo(0));
   });
+
+  test('v3.6.0 all 10 biome Bosses render crowns/halos and fire unique attack powers cleanly', () async {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final ch in ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers']) {
+      messenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
+    }
+    final save = SaveData();
+    final game = HarisMarioGame(
+      save: save,
+      audio: AudioService(),
+      onHud: (_) {},
+      onClear: (_) {},
+      onGameOver: () {},
+    );
+    game.onGameResize(Vector2(844, 390));
+    game.spriteMap['boss_titan.png'] = await game.images.load('boss_titan.png');
+    game.spriteMap['sol_idle.png'] = await game.images.load('sol_idle.png');
+    game.spriteMap['sol_run.png'] = await game.images.load('sol_run.png');
+    game.spriteMap['sol_jump.png'] = await game.images.load('sol_jump.png');
+
+    for (int w = 0; w < 10; w++) {
+      final bossLvl = (w + 1) * 10;
+      game.bgImages[w] = await game.images.load('bg_$w.jpg');
+      game.loadLevel(bossLvl, newMode: GameMode.story);
+      // Run ~5 seconds so every boss telegraphs, attacks, spawns projectiles/bolts, and lands shockwaves!
+      for (int f = 0; f < 300; f++) {
+        game.update(1 / 60);
+        if (f % 30 == 0) {
+          final rec = ui.PictureRecorder();
+          game.render(Canvas(rec, const Rect.fromLTWH(0, 0, 844, 390)));
+          rec.endRecording().dispose();
+        }
+      }
+    }
+  });
 }
