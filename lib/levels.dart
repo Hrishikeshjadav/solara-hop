@@ -527,8 +527,32 @@ LevelData buildLevel(int levelNum) {
   }
 
   final cleanChests = chests.map((ch) {
-    final p = sanitize(GridPoint(ch.c, ch.r));
-    return ChestSpawn(ch.tier, p.c, p.r);
+    int c = ch.c.clamp(2, finalCols - 3);
+    int r = ch.r.clamp(1, kLevelRows - 2);
+    // Move up if inside solid tile
+    while (r > 1 && kSolidTiles.contains(trimmed[r][c])) {
+      r--;
+    }
+    // Snap down onto solid ground so no chest ever floats in mid-air
+    int drop = r;
+    while (drop + 1 < kLevelRows && !kSolidTiles.contains(trimmed[drop + 1][c])) {
+      drop++;
+    }
+    if (drop + 1 < kLevelRows && kSolidTiles.contains(trimmed[drop + 1][c])) {
+      return ChestSpawn(ch.tier, c, drop);
+    }
+    // Column was over a pit — search outward for nearest solid ground
+    for (int d = 1; d < 12; d++) {
+      for (final nc in [c - d, c + d]) {
+        if (nc < 2 || nc >= finalCols - 2) continue;
+        for (int nr = 1; nr < kLevelRows - 1; nr++) {
+          if (!kSolidTiles.contains(trimmed[nr][nc]) && kSolidTiles.contains(trimmed[nr + 1][nc])) {
+            return ChestSpawn(ch.tier, nc, nr);
+          }
+        }
+      }
+    }
+    return ChestSpawn(ch.tier, c, r);
   }).toList();
 
   double spawnR = 9.0;

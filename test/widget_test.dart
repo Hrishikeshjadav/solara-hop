@@ -90,4 +90,24 @@ void main() {
     expect(kWorldThemes.map((t) => t.batName).toSet().length, 10);
     expect(kWorldThemes.map((t) => t.propType).toSet().length, 10);
   });
+
+  test('All 100 levels have grounded chests, valid bounds, and rich W9/W10 content', () {
+    for (int n = 1; n <= 100; n++) {
+      final l = buildLevel(n);
+      expect(l.props.isNotEmpty, isTrue, reason: 'L$n props missing');
+      expect(l.coins.isNotEmpty, isTrue, reason: 'L$n coins missing');
+      if (n >= 81) {
+        expect(l.enemies.length + (l.isBoss ? 1 : 0), greaterThanOrEqualTo(1), reason: 'W9/W10 L$n empty');
+      }
+      for (final ch in l.chests) {
+        final onGround = ch.r + 1 < kLevelRows && kSolidTiles.contains(l.grid[ch.r + 1][ch.c]);
+        expect(onGround, isTrue, reason: 'L$n floating ${ch.tier} chest at (${ch.c},${ch.r})');
+      }
+      for (final e in l.enemies) {
+        expect(e.left, greaterThanOrEqualTo(0), reason: 'L$n enemy left');
+        expect(e.right, lessThan(l.cols), reason: 'L$n enemy right');
+        expect(e.r, inInclusiveRange(0, kLevelRows - 1), reason: 'L$n enemy row');
+      }
+    }
+  });
 }
