@@ -1,8 +1,9 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solara_hop_native/levels.dart';
+import 'package:solara_hop_native/themes.dart';
 
 void main() {
-  test('All 100 story levels are unique, solvable, and include 10 boss arenas', () {
+  test('All 100 story levels are unique, solvable, chest-stocked, and include 10 boss arenas', () {
     final signatures = <String>{};
     int bosses = 0;
 
@@ -10,12 +11,21 @@ void main() {
       final lvl = buildLevel(n);
       expect(lvl.grid.length, kLevelRows, reason: 'L$n row count');
       expect(lvl.stars.length, 3, reason: 'L$n stars');
+      expect(lvl.chests.length, greaterThanOrEqualTo(2), reason: 'L$n should have at least 2 chests');
+      expect(lvl.chests.any((c) => c.tier == 'wood'), isTrue, reason: 'L$n missing wood chest');
+      expect(
+        lvl.chests.any((c) => c.tier == 'silver' || c.tier == 'gold'),
+        isTrue,
+        reason: 'L$n missing silver/gold Accelerator chest',
+      );
+      expect(lvl.timeLimit, greaterThan(lvl.parTime), reason: 'L$n timeLimit must exceed parTime');
+
       if (lvl.isBoss) {
         bosses++;
         expect(lvl.boss, isNotNull, reason: 'L$n boss missing');
       }
 
-      final sig = '${lvl.grid.map((r) => r.join()).join('|')}:${lvl.enemies.length}:${lvl.coins.length}';
+      final sig = '${lvl.grid.map((r) => r.join()).join('|')}:${lvl.enemies.length}:${lvl.coins.length}:${lvl.chests.length}';
       expect(signatures.add(sig), isTrue, reason: 'L$n duplicate layout');
 
       // Check spawn is open
@@ -56,5 +66,26 @@ void main() {
 
     expect(bosses, 10);
     expect(signatures.length, 100);
+  });
+
+  test('Difficulty escalates smoothly from Level 1 to Level 100', () {
+    final l1 = buildLevel(1);
+    final l50 = buildLevel(50);
+    final l100 = buildLevel(100);
+    expect(l1.difficultyFactor, lessThan(l50.difficultyFactor));
+    expect(l50.difficultyFactor, lessThan(l100.difficultyFactor));
+  });
+
+  test('6 distinct playable heroes and 10 unique biome villain crews exist', () {
+    expect(kPlayableHeroes.length, 6);
+    expect(kPlayableHeroes.map((h) => h.id).toSet().length, 6);
+    expect(kPlayableHeroes.map((h) => h.idleAsset).toSet().length, 6);
+    expect(kPlayableHeroes.first.cost, 0);
+
+    expect(kWorldThemes.length, 10);
+    expect(kWorldThemes.map((t) => t.puffName).toSet().length, 10);
+    expect(kWorldThemes.map((t) => t.beetleName).toSet().length, 10);
+    expect(kWorldThemes.map((t) => t.batName).toSet().length, 10);
+    expect(kWorldThemes.map((t) => t.propType).toSet().length, 10);
   });
 }

@@ -1,7 +1,7 @@
 name: solara_hop_native
-description: "Solara Hop — Native Flutter & Flame 2.5D Story Platformer with 100 Levels, 10 Worlds, and 3D-Rendered Studio Assets."
+description: "Hari's Mario by Developer: HRISHIKESH — Native Flutter & Flame 2.5D Platformer with 100 Levels, 10 Worlds, 6 Heroes, 3 Modes, Chests, Accelerator Boots & Solar Bombs."
 publish_to: 'none'
-version: 2.0.0+2
+version: 3.0.0+3
 
 environment:
   sdk: ^3.10.0

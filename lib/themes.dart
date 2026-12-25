@@ -17,6 +17,14 @@ class WorldTheme {
   final Color pipeMain;
   final Color pipeDark;
   final Color accent;
+  final Color puffTint;
+  final Color beetleTint;
+  final Color batTint;
+  final Color bossTint;
+  final String puffName;
+  final String beetleName;
+  final String batName;
+  final String propType; // 'trees' | 'cactus' | 'crystal' | 'pine' | 'pillar' | 'vine' | 'coral' | 'gear' | 'ember' | 'star'
   final double gravityScale;
   final double frictionScale;
 
@@ -37,6 +45,14 @@ class WorldTheme {
     required this.pipeMain,
     required this.pipeDark,
     required this.accent,
+    required this.puffTint,
+    required this.beetleTint,
+    required this.batTint,
+    required this.bossTint,
+    required this.puffName,
+    required this.beetleName,
+    required this.batName,
+    required this.propType,
     this.gravityScale = 1.0,
     this.frictionScale = 1.0,
   });
@@ -50,6 +66,8 @@ const List<WorldTheme> kWorldThemes = [
     brickLight: Color(0xFFF09B67), brickMain: Color(0xFFC76634), brickDark: Color(0xFF7B3314),
     pipeLight: Color(0xFF7EF2A0), pipeMain: Color(0xFF24B359), pipeDark: Color(0xFF105E2C),
     accent: Color(0xFF4ADE80),
+    puffTint: Color(0x00000000), beetleTint: Color(0x00000000), batTint: Color(0x00000000), bossTint: Color(0x00000000),
+    puffName: 'Bramble Shroom', beetleName: 'Oak Beetle', batName: 'Dusk Wing', propType: 'trees',
   ),
   WorldTheme(
     id: 1, name: 'Amber Canyon', bgAsset: 'bg_1.jpg',
@@ -58,6 +76,8 @@ const List<WorldTheme> kWorldThemes = [
     brickLight: Color(0xFFE57C52), brickMain: Color(0xFFB54E2A), brickDark: Color(0xFF69250E),
     pipeLight: Color(0xFF7CE0CF), pipeMain: Color(0xFF319183), pipeDark: Color(0xFF18524A),
     accent: Color(0xFFFBBF24),
+    puffTint: Color(0x66F59E0B), beetleTint: Color(0x55D97706), batTint: Color(0x55B45309), bossTint: Color(0x55F59E0B),
+    puffName: 'Dune Hopper', beetleName: 'Sun Scarab', batName: 'Mesa Flyer', propType: 'cactus',
   ),
   WorldTheme(
     id: 2, name: 'Crystal Grotto', bgAsset: 'bg_2.jpg',
@@ -65,7 +85,10 @@ const List<WorldTheme> kWorldThemes = [
     bodyLight: Color(0xFF567A94), bodyMain: Color(0xFF315168), bodyDark: Color(0xFF182C3D),
     brickLight: Color(0xFF6CA9C4), brickMain: Color(0xFF3A6A82), brickDark: Color(0xFF1B3A4A),
     pipeLight: Color(0xFF94F7ED), pipeMain: Color(0xFF26BDB0), pipeDark: Color(0xFF11635C),
-    accent: Color(0xFF22D3EE), gravityScale: 0.96,
+    accent: Color(0xFF22D3EE),
+    puffTint: Color(0x6622D3EE), beetleTint: Color(0x5506B6D4), batTint: Color(0x6667E8F9), bossTint: Color(0x5522D3EE),
+    puffName: 'Quartz Jelly', beetleName: 'Prism Crawler', batName: 'Echo Bat', propType: 'crystal',
+    gravityScale: 0.96,
   ),
   WorldTheme(
     id: 3, name: 'Frost Peak', bgAsset: 'bg_3.jpg',
@@ -73,7 +96,10 @@ const List<WorldTheme> kWorldThemes = [
     bodyLight: Color(0xFF7AB0D6), bodyMain: Color(0xFF4A7B9E), bodyDark: Color(0xFF294D69),
     brickLight: Color(0xFF9BD2F5), brickMain: Color(0xFF5E9AC2), brickDark: Color(0xFF315E80),
     pipeLight: Color(0xFF9EE4FF), pipeMain: Color(0xFF349EC9), pipeDark: Color(0xFF175B78),
-    accent: Color(0xFF7DD3FC), frictionScale: 0.62,
+    accent: Color(0xFF7DD3FC),
+    puffTint: Color(0x66BAE6FD), beetleTint: Color(0x6693C5FD), batTint: Color(0x55E0F2FE), bossTint: Color(0x557DD3FC),
+    puffName: 'Frost Cap', beetleName: 'Glacier Scarab', batName: 'Blizzard Wing', propType: 'pine',
+    frictionScale: 0.72,
   ),
   WorldTheme(
     id: 4, name: 'Cloud Citadel', bgAsset: 'bg_4.jpg',
@@ -81,7 +107,10 @@ const List<WorldTheme> kWorldThemes = [
     bodyLight: Color(0xFFFFFFFF), bodyMain: Color(0xFFDCE8F2), bodyDark: Color(0xFF8AA4BA),
     brickLight: Color(0xFFF5FAFF), brickMain: Color(0xFFC4D3E0), brickDark: Color(0xFF768EA3),
     pipeLight: Color(0xFFFFE399), pipeMain: Color(0xFFE0A436), pipeDark: Color(0xFF8F5E0E),
-    accent: Color(0xFFFDE047), gravityScale: 0.92,
+    accent: Color(0xFFFDE047),
+    puffTint: Color(0x66FEF9C3), beetleTint: Color(0x55FDE047), batTint: Color(0x55FEF08A), bossTint: Color(0x55FDE047),
+    puffName: 'Nimbus Puff', beetleName: 'Gale Knight', batName: 'Zephyr Bat', propType: 'pillar',
+    gravityScale: 0.94,
   ),
   WorldTheme(
     id: 5, name: 'Mossy Ruins', bgAsset: 'bg_5.jpg',
@@ -90,6 +119,8 @@ const List<WorldTheme> kWorldThemes = [
     brickLight: Color(0xFFBDBC9F), brickMain: Color(0xFF87856D), brickDark: Color(0xFF4D4C3B),
     pipeLight: Color(0xFF7CD99B), pipeMain: Color(0xFF328751), pipeDark: Color(0xFF184D2B),
     accent: Color(0xFF86EFAC),
+    puffTint: Color(0x664ADE80), beetleTint: Color(0x5522C55E), batTint: Color(0x5586EFAC), bossTint: Color(0x554ADE80),
+    puffName: 'Vine Lurker', beetleName: 'Relic Beetle', batName: 'Temple Wing', propType: 'vine',
   ),
   WorldTheme(
     id: 6, name: 'Coral Atoll', bgAsset: 'bg_6.jpg',
@@ -97,7 +128,10 @@ const List<WorldTheme> kWorldThemes = [
     bodyLight: Color(0xFFFFDFA8), bodyMain: Color(0xFFE5C080), bodyDark: Color(0xFFA1783D),
     brickLight: Color(0xFFFFC1AD), brickMain: Color(0xFFEB8060), brickDark: Color(0xFF993E22),
     pipeLight: Color(0xFF7AF0DE), pipeMain: Color(0xFF1CA390), pipeDark: Color(0xFF0B574C),
-    accent: Color(0xFFFDA4AF), gravityScale: 0.85,
+    accent: Color(0xFFFDA4AF),
+    puffTint: Color(0x66FB7185), beetleTint: Color(0x55F43F5E), batTint: Color(0x662DD4BF), bossTint: Color(0x55FB7185),
+    puffName: 'Reef Spore', beetleName: 'Shell Snapper', batName: 'Lagoon Sting', propType: 'coral',
+    gravityScale: 0.88,
   ),
   WorldTheme(
     id: 7, name: 'Clockwork Foundry', bgAsset: 'bg_7.jpg',
@@ -106,6 +140,8 @@ const List<WorldTheme> kWorldThemes = [
     brickLight: Color(0xFFDE9D62), brickMain: Color(0xFFA36633), brickDark: Color(0xFF593212),
     pipeLight: Color(0xFFF5CB78), pipeMain: Color(0xFFB37E2C), pipeDark: Color(0xFF63400D),
     accent: Color(0xFFF59E0B),
+    puffTint: Color(0x66B45309), beetleTint: Color(0x66D97706), batTint: Color(0x55F59E0B), bossTint: Color(0x66D97706),
+    puffName: 'Copper Bot', beetleName: 'Cog Beetle', batName: 'Spark Drone', propType: 'gear',
   ),
   WorldTheme(
     id: 8, name: 'Magma Forge', bgAsset: 'bg_8.jpg',
@@ -114,6 +150,8 @@ const List<WorldTheme> kWorldThemes = [
     brickLight: Color(0xFF967272), brickMain: Color(0xFF5E4343), brickDark: Color(0xFF301F1F),
     pipeLight: Color(0xFFFF966B), pipeMain: Color(0xFFB33D26), pipeDark: Color(0xFF59160A),
     accent: Color(0xFFFB7185),
+    puffTint: Color(0x77EF4444), beetleTint: Color(0x77DC2626), batTint: Color(0x77F97316), bossTint: Color(0x77EF4444),
+    puffName: 'Ember Imp', beetleName: 'Obsidian Scarab', batName: 'Cinder Wing', propType: 'ember',
   ),
   WorldTheme(
     id: 9, name: 'Astral Summit', bgAsset: 'bg_9.jpg',
@@ -121,30 +159,136 @@ const List<WorldTheme> kWorldThemes = [
     bodyLight: Color(0xFF5A81A8), bodyMain: Color(0xFF304E6E), bodyDark: Color(0xFF17293B),
     brickLight: Color(0xFF76AAD9), brickMain: Color(0xFF3B668C), brickDark: Color(0xFF1A344D),
     pipeLight: Color(0xFFFFF0A6), pipeMain: Color(0xFFE3AD34), pipeDark: Color(0xFF825909),
-    accent: Color(0xFFFEF08A), gravityScale: 0.94,
+    accent: Color(0xFFFEF08A),
+    puffTint: Color(0x66818CF8), beetleTint: Color(0x66A78BFA), batTint: Color(0x66C084FC), bossTint: Color(0x66FDE047),
+    puffName: 'Star Fiend', beetleName: 'Nebula Scarab', batName: 'Eclipse Wing', propType: 'star',
+    gravityScale: 0.94,
   ),
 ];
 
-class HeroSkin {
+class PlayableHero {
   final String id;
   final String name;
+  final String role;
+  final String perk;
+  final String idleAsset;
+  final String runAsset;
+  final String jumpAsset;
   final int cost;
   final Color? tint;
   final Color glow;
+  final double speedMul;
+  final double gravityMul;
+  final int startBombs;
+  final bool startShield;
+  final bool flipDefault; // true if raw 3D sprite naturally faces left
 
-  const HeroSkin({
+  const PlayableHero({
     required this.id,
     required this.name,
+    required this.role,
+    required this.perk,
+    required this.idleAsset,
+    required this.runAsset,
+    required this.jumpAsset,
     required this.cost,
     this.tint,
     required this.glow,
+    this.speedMul = 1.0,
+    this.gravityMul = 1.0,
+    this.startBombs = 3,
+    this.startShield = false,
+    this.flipDefault = false,
   });
 }
 
-const List<HeroSkin> kHeroSkins = [
-  HeroSkin(id: 'classic', name: 'Solar Explorer', cost: 0, glow: Color(0xFFFBBF24)),
-  HeroSkin(id: 'emerald', name: 'Emerald Dash', cost: 150, tint: Color(0xFF4ADE80), glow: Color(0xFF22C55E)),
-  HeroSkin(id: 'cobalt', name: 'Sky Comet', cost: 320, tint: Color(0xFF38BDF8), glow: Color(0xFF0EA5E9)),
-  HeroSkin(id: 'crimson', name: 'Blaze Flare', cost: 520, tint: Color(0xFFFB7185), glow: Color(0xFFF43F5E)),
-  HeroSkin(id: 'gold', name: 'Astral Crown', cost: 900, tint: Color(0xFFFDE047), glow: Color(0xFFEAB308)),
+const List<PlayableHero> kPlayableHeroes = [
+  PlayableHero(
+    id: 'hari',
+    name: 'Hari',
+    role: 'Balanced Explorer',
+    perk: 'Smooth jump & 3 Bombs',
+    idleAsset: 'sol_idle.png',
+    runAsset: 'sol_run.png',
+    jumpAsset: 'sol_jump.png',
+    cost: 0,
+    glow: Color(0xFFFBBF24),
+    startBombs: 3,
+  ),
+  PlayableHero(
+    id: 'luma',
+    name: 'Luma',
+    role: 'Sky Fairy',
+    perk: 'Floaty glide & sparkle trail',
+    idleAsset: 'luma_guide.png',
+    runAsset: 'luma_guide.png',
+    jumpAsset: 'luma_guide.png',
+    cost: 180,
+    glow: Color(0xFF38BDF8),
+    speedMul: 1.02,
+    gravityMul: 0.78,
+    startBombs: 3,
+  ),
+  PlayableHero(
+    id: 'shroomie',
+    name: 'Shroomie',
+    role: 'Bomb Brawler',
+    perk: 'Starts with 5 Solar Bombs',
+    idleAsset: 'enemy_puff.png',
+    runAsset: 'enemy_puff.png',
+    jumpAsset: 'enemy_puff.png',
+    cost: 320,
+    tint: Color(0x554ADE80),
+    glow: Color(0xFF4ADE80),
+    speedMul: 0.96,
+    startBombs: 5,
+    flipDefault: true,
+  ),
+  PlayableHero(
+    id: 'ironbug',
+    name: 'Iron Horn',
+    role: 'Armored Knight',
+    perk: 'Free Aether Shield every run',
+    idleAsset: 'enemy_beetle.png',
+    runAsset: 'enemy_beetle.png',
+    jumpAsset: 'enemy_beetle.png',
+    cost: 480,
+    tint: Color(0x4438BDF8),
+    glow: Color(0xFF0EA5E9),
+    speedMul: 0.95,
+    startBombs: 3,
+    startShield: true,
+  ),
+  PlayableHero(
+    id: 'wingster',
+    name: 'Night Wing',
+    role: 'Aero Acrobat',
+    perk: 'Lighter air hops + fast dash',
+    idleAsset: 'enemy_bat.png',
+    runAsset: 'enemy_bat.png',
+    jumpAsset: 'enemy_bat.png',
+    cost: 650,
+    tint: Color(0x442DD4BF),
+    glow: Color(0xFF14B8A6),
+    speedMul: 1.08,
+    gravityMul: 0.82,
+    startBombs: 4,
+    flipDefault: true,
+  ),
+  PlayableHero(
+    id: 'titan',
+    name: 'Mini Titan',
+    role: 'Royal Champion',
+    perk: 'Shield + 6 Bombs + Royal Aura',
+    idleAsset: 'boss_titan.png',
+    runAsset: 'boss_titan.png',
+    jumpAsset: 'boss_titan.png',
+    cost: 1100,
+    tint: Color(0x44FDE047),
+    glow: Color(0xFFF59E0B),
+    speedMul: 0.94,
+    startBombs: 6,
+    startShield: true,
+    flipDefault: true,
+  ),
 ];
