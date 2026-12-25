@@ -4,9 +4,9 @@ A vibrant **2.5D story platformer for Android**, built natively with **Flutter 3
 
 ## Download Android APK
 
-**[Download SolaraHop.apk (50.9 MB · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/releases/latest/download/SolaraHop.apk)**
+**[Download SolaraHop.apk (50.9 MB · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
 
-- Or browse all releases: [Releases Page](https://github.com/Hrishikeshjadav/solara-hop/releases)
+- Or open the file page on GitHub: [SolaraHop.apk on GitHub](https://github.com/Hrishikeshjadav/solara-hop/blob/main/SolaraHop.apk)
 - Native ABIs included: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 - **Install tip:** Tap the downloaded `SolaraHop.apk` on Android and allow *Install unknown apps* once for your browser or Files app. Works **100% offline**.
 
