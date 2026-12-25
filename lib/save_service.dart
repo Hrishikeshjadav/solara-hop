@@ -84,8 +84,25 @@ class SaveData {
             {},
         shards: ((m['shards'] as List?) ?? []).map((e) => (e as num).toInt()).toSet(),
         seenStory: ((m['seenStory'] as List?) ?? []).map((e) => e.toString()).toSet(),
-        skins: ((m['skins'] as List?) ?? ['hari']).map((e) => e.toString() == 'classic' ? 'hari' : e.toString()).toSet(),
-        activeSkin: ((m['activeSkin'] as String?) ?? 'hari') == 'classic' ? 'hari' : ((m['activeSkin'] as String?) ?? 'hari'),
+        skins: ((m['skins'] as List?) ?? ['hari']).map((e) {
+          final id = e.toString();
+          return switch (id) {
+            'classic' => 'hari',
+            'shroomie' => 'blazefox',
+            'ironbug' => 'frostcub',
+            'wingster' => 'luma',
+            'titan' => 'frostcub',
+            _ => id,
+          };
+        }).toSet(),
+        activeSkin: switch ((m['activeSkin'] as String?) ?? 'hari') {
+          'classic' => 'hari',
+          'shroomie' => 'blazefox',
+          'ironbug' => 'frostcub',
+          'wingster' => 'luma',
+          'titan' => 'frostcub',
+          final v => v,
+        },
         totalScore: (m['totalScore'] as num?)?.toInt() ?? 0,
         chestsOpened: (m['chestsOpened'] as num?)?.toInt() ?? 0,
         bombsThrown: (m['bombsThrown'] as num?)?.toInt() ?? 0,

@@ -251,12 +251,14 @@ class HarisMarioGame extends FlameGame {
   Future<void> onLoad() async {
     await super.onLoad();
     final steps = <(String, Future<void> Function())>[
-      ('Loading Hari & 3D heroes...', () async {
+      ('Loading Hari, Blaze Fox & Frost Cub...', () async {
         spriteMap['sol_idle.png'] = await images.load('sol_idle.png');
         spriteMap['sol_run.png'] = await images.load('sol_run.png');
         spriteMap['sol_jump.png'] = await images.load('sol_jump.png');
+        spriteMap['hero_blaze_fox.png'] = await images.load('hero_blaze_fox.png');
+        spriteMap['hero_frost_cub.png'] = await images.load('hero_frost_cub.png');
       }),
-      ('Loading Luma star companion...', () async {
+      ('Loading Luma star guardian...', () async {
         spriteMap['luma_guide.png'] = await images.load('luma_guide.png');
       }),
       ('Loading 10 biome villain crews...', () async {
@@ -813,12 +815,12 @@ class HarisMarioGame extends FlameGame {
       if (_ghosts[i].life <= 0) _ghosts.removeAt(i);
     }
 
-    // Calm steady camera damping
-    final targetX = (_px + _facing * 64 + _pvx * 0.16 - _viewW * 0.40).clamp(0.0, max(0.0, level.cols * kTile - _viewW));
-    _camX += (targetX - _camX) * min(1, cdt * 4.8);
+    // Crisp, responsive Mario camera damping
+    final targetX = (_px + _facing * 72 + _pvx * 0.18 - _viewW * 0.38).clamp(0.0, max(0.0, level.cols * kTile - _viewW));
+    _camX += (targetX - _camX) * min(1, cdt * 6.5);
     final floorY = max(0.0, totalH - _viewH);
     final targetY = (_py - _viewH * 0.62).clamp(0.0, floorY);
-    _camY += (targetY - _camY) * min(1, cdt * 4.2);
+    _camY += (targetY - _camY) * min(1, cdt * 5.4);
 
     _hudTick += cdt;
     if (_hudTick >= 0.08) {
@@ -887,62 +889,61 @@ class HarisMarioGame extends FlameGame {
     _dashCd = max(0, _dashCd - dt);
     _invuln = max(0, _invuln - dt);
 
-    if (inJumpPressed) { _jumpBuf = 0.16; inJumpPressed = false; }
+    if (inJumpPressed) { _jumpBuf = 0.18; inJumpPressed = false; }
     if (inBombPressed) { inBombPressed = false; _throwBomb(); }
 
     final dir = (inRight ? 1.0 : 0.0) - (inLeft ? 1.0 : 0.0);
 
-    // --- TRUE MARIO WALK + CHEST-UNLOCKED ACCELERATOR SPRINT ---
-    // Default walk speed stays calm & predictable (155 px/s = ~2.9 tiles/s).
-    // Only the Accelerator Boots skill from Silver/Gold chests smoothly eases up to 260 px/s!
+    // --- SNAPPY, JOYFUL MARIO SPEED + CHEST-UNLOCKED ACCELERATOR SPRINT ---
+    // Default walk/run speed is brisk & responsive (225 px/s = ~4.2 tiles/s).
+    // Accelerator Boots from Silver/Gold chests smoothly ramp up to 335 px/s!
     final canBoost = _accelTime > 0 && inBoostHeld && dir != 0;
     if (canBoost) {
-      _boostRamp = min(1.0, _boostRamp + dt * 1.6); // Smooth cubic ramp, NEVER an instant snap!
+      _boostRamp = min(1.0, _boostRamp + dt * 2.2);
     } else {
-      _boostRamp = max(0.0, _boostRamp - dt * 2.5);
+      _boostRamp = max(0.0, _boostRamp - dt * 3.0);
     }
     final easedBoost = _boostRamp * _boostRamp * (3 - 2 * _boostRamp);
-    final baseWalk = 155.0 * userSpd * hero.speedMul;
-    final boostTop = 262.0 * userSpd * hero.speedMul;
+    final baseWalk = 225.0 * userSpd * hero.speedMul;
+    final boostTop = 335.0 * userSpd * hero.speedMul;
     final targetMaxSpd = baseWalk + (boostTop - baseWalk) * easedBoost;
 
-    // Gentle short Air-Dash burst (also enables Dash+Bomb Turbo Throw!)
+    // Crisp Air-Dash burst (also triggers Dash+Bomb Turbo Throw!)
     if (inDashPressed) {
       inDashPressed = false;
       if (_dashCd <= 0 && (_airDash || _grounded)) {
-        _dashTimer = 0.21;
-        _dashCd = hero.id == 'wingster' ? 0.58 : 0.85;
+        _dashTimer = 0.20;
+        _dashCd = hero.id == 'luma' ? 0.52 : 0.78;
         _airDash = false;
         _slamming = false;
         _facing = dir != 0 ? dir : _facing;
-        _pvx = _facing * (285.0 * userSpd);
-        _pvy = -25;
-        _sqX = 1.2; _sqY = 0.84;
-        audio.playSfx('dash', volume: 0.42);
+        _pvx = _facing * (355.0 * userSpd);
+        _pvy = -30;
+        _sqX = 1.22; _sqY = 0.82;
+        audio.playSfx('dash', volume: 0.44);
         _haptic('light');
-        _burst(_px, _py - 28, hero.glow, 8, spd: 140, grav: 70);
+        _burst(_px, _py - 28, hero.glow, 8, spd: 150, grav: 70);
       }
     }
 
     if (_dashTimer > 0) {
       _dashTimer -= dt;
-      // Smooth ease back down instead of abrupt stop
-      _pvx *= (1.0 - dt * 1.8);
+      _pvx *= (1.0 - dt * 1.5);
       if (save.highParticles && _rng.nextDouble() < 0.45) _ghosts.add(_Ghost(_px, _py, _facing));
     } else {
-      // Gentle, weighted Mario acceleration (NO sudden launch!)
-      final accel = _grounded ? 480.0 * (0.65 + 0.35 * fScale) : 390.0;
-      final decel = _grounded ? 1050.0 * fScale : 360.0;
-      final turnBrake = _grounded ? 1550.0 * fScale : 520.0;
+      // Responsive Mario acceleration & instant crisp turn-brake
+      final accel = _grounded ? 880.0 * (0.70 + 0.30 * fScale) : 640.0;
+      final decel = _grounded ? 1350.0 * fScale : 440.0;
+      final turnBrake = _grounded ? 2250.0 * fScale : 760.0;
 
       if (dir != 0) {
         _facing = dir;
         final turning = _pvx != 0 && _pvx.sign != dir;
-        if (turning && _grounded && _pvx.abs() > 70 && _rng.nextDouble() < 0.3) {
+        if (turning && _grounded && _pvx.abs() > 85 && _rng.nextDouble() < 0.32) {
           _dust(_px - dir * 8, _py, 1, dirX: -dir);
         }
         _pvx += dir * (turning ? turnBrake : accel) * dt;
-        // Strict speed cap invariant so speed can NEVER increase uncontrollably!
+        // Strict speed cap invariant so speed stays smooth & predictable
         if (_pvx.abs() > targetMaxSpd) {
           final excess = _pvx.abs() - targetMaxSpd;
           _pvx = _pvx.sign * (targetMaxSpd + max(0.0, excess - decel * dt));
@@ -956,16 +957,16 @@ class HarisMarioGame extends FlameGame {
       }
     }
 
-    // Smooth Mario-style variable jump + double jump
+    // Crisp Mario variable jump + double jump (easily clears small & big pipes!)
     if (_jumpBuf > 0) {
       if (_coyote > 0) {
-        _pvy = -610; _grounded = false; _coyote = 0; _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
-        _sqX = 0.85; _sqY = 1.18;
+        _pvy = -685; _grounded = false; _coyote = 0; _jumpBuf = 0; _slamming = false; _jumpsLeft = 1;
+        _sqX = 0.84; _sqY = 1.19;
         audio.playSfx('jump', volume: 0.48);
         _haptic('light');
         _dust(_px, _py, 4);
       } else if (_jumpsLeft > 0) {
-        _pvy = -555; _jumpsLeft--; _jumpBuf = 0; _slamming = false;
+        _pvy = -620; _jumpsLeft--; _jumpBuf = 0; _slamming = false;
         _sqX = 0.82; _sqY = 1.22;
         audio.playSfx('djump', volume: 0.48);
         _haptic('light');
@@ -974,20 +975,26 @@ class HarisMarioGame extends FlameGame {
     }
 
     if (inDown && !_grounded && !_slamming && _pvy > -120 && _dashTimer <= 0) {
-      _slamming = true; _pvy = 760; _pvx *= 0.25;
+      _slamming = true; _pvy = 780; _pvx *= 0.25;
       _sqX = 0.8; _sqY = 1.24;
       audio.playSfx('dash', volume: 0.4);
     }
 
     if (_dashTimer <= 0 && !_slamming) {
-      double g = 1380.0;
+      // Rate-independent variable jump height (releasing JUMP applies stronger gravity instead of killing velocity 120x/sec!)
+      double g = 1460.0;
       if (_pvy < 0) {
-        if (!inJumpHeld && _pvy < -160) _pvy *= 0.90;
-        g = _pvy.abs() < 80 ? 780.0 : 1120.0;
-      } else if (_pvy.abs() < 80) {
-        g = 780.0;
+        if (!inJumpHeld && _pvy < -140) {
+          g = 2350.0;
+        } else if (_pvy.abs() < 95) {
+          g = 760.0;
+        } else {
+          g = 1140.0;
+        }
+      } else if (_pvy.abs() < 95) {
+        g = 760.0;
       }
-      _pvy = min(640.0, _pvy + g * gScale * dt);
+      _pvy = min(690.0, _pvy + g * gScale * dt);
     }
 
     // Move X
@@ -1006,6 +1013,17 @@ class HarisMarioGame extends FlameGame {
             _breakCrate(rc, r, bonus: ch == 'K' ? 4 : 2);
             continue;
           }
+          // Forgiving pipe/ledge lip hop so jumping over small & big tunnels never snags!
+          final penY = _py - r * kTile;
+          if (inBounds && penY > 0 && penY <= 16 && !_isSolid(rc, r - 1) && _pvy >= -220) {
+            _py = r * kTile;
+            _pvy = min(_pvy, 0);
+            _grounded = true;
+            _coyote = 0.16;
+            _jumpsLeft = 1;
+            _airDash = true;
+            break;
+          }
           _px = rc * kTile - hw - 0.01; _pvx = 0; break;
         }
       }
@@ -1018,6 +1036,16 @@ class HarisMarioGame extends FlameGame {
           if (inBounds && (_dashTimer > 0 || _boostRamp > 0.65) && (ch == 'C' || ch == 'K')) {
             _breakCrate(lc, r, bonus: ch == 'K' ? 4 : 2);
             continue;
+          }
+          final penY = _py - r * kTile;
+          if (inBounds && penY > 0 && penY <= 16 && !_isSolid(lc, r - 1) && _pvy >= -220) {
+            _py = r * kTile;
+            _pvy = min(_pvy, 0);
+            _grounded = true;
+            _coyote = 0.16;
+            _jumpsLeft = 1;
+            _airDash = true;
+            break;
           }
           _px = (lc + 1) * kTile + hw + 0.01; _pvx = 0; break;
         }
@@ -1059,7 +1087,7 @@ class HarisMarioGame extends FlameGame {
               _dust(_px, _py, 3);
             }
           }
-          _pvy = 0; _grounded = true; _coyote = 0.13; _jumpsLeft = 1; _airDash = true; _slamming = false;
+          _pvy = 0; _grounded = true; _coyote = 0.16; _jumpsLeft = 1; _airDash = true; _slamming = false;
           if (ch == 'X') _crumbles.putIfAbsent('$c,$br', () => _Crumble());
           break;
         }
@@ -1068,7 +1096,7 @@ class HarisMarioGame extends FlameGame {
         for (final mp in _lifts) {
           if (_px + hw > mp.x && _px - hw < mp.x + mp.w && prevY <= mp.y + 10 && _py >= mp.y - 2) {
             _py = mp.y; _px += mp.dx; _pvy = 0; _grounded = true;
-            _coyote = 0.13; _jumpsLeft = 1; _airDash = true; _slamming = false;
+            _coyote = 0.16; _jumpsLeft = 1; _airDash = true; _slamming = false;
             break;
           }
         }
@@ -1890,11 +1918,11 @@ class HarisMarioGame extends FlameGame {
       tilt = (_pvy / 650.0).clamp(-0.14, 0.16);
     } else if (_pvx.abs() > 16) {
       final strideWave = sin(_stridePhase);
-      bob = strideWave.abs() * (hero.id == 'luma' || hero.id == 'wingster' ? -12.0 : -9.0);
-      tilt = 0.06 + sin(_stridePhase) * 0.075 + (_boostRamp * 0.11);
+      bob = strideWave.abs() * (hero.id == 'luma' ? -12.0 : -9.0);
+      tilt = 0.055 + sin(_stridePhase) * 0.07 + (_boostRamp * 0.10);
       dynSqY *= 1.0 + strideWave.abs() * 0.055 - (1.0 - strideWave.abs()) * 0.045;
       dynSqX *= 1.0 / (1.0 + strideWave.abs() * 0.035);
-      sprite = (hero.id == 'hari' && _pvx.abs() > 135 && strideWave.abs() > 0.88) ? jumpImg : runImg;
+      sprite = (hero.id == 'hari' && _pvx.abs() > 180 && strideWave.abs() > 0.88) ? jumpImg : runImg;
     } else {
       sprite = idleImg;
       final breath = sin(_time * 3.4) * 0.03;
@@ -1908,7 +1936,12 @@ class HarisMarioGame extends FlameGame {
         ? (Paint()..colorFilter = ColorFilter.mode(hero.tint!, BlendMode.srcATop))
         : null;
 
-    final targetH = hero.id == 'titan' ? 88.0 : hero.id == 'luma' ? 62.0 : hero.id == 'wingster' ? 58.0 : hero.id == 'ironbug' ? 62.0 : hero.id == 'shroomie' ? 64.0 : 80.0;
+    final targetH = switch (hero.id) {
+      'blazefox' => 76.0,
+      'frostcub' => 72.0,
+      'luma' => 62.0,
+      _ => 80.0,
+    };
 
     canvas.save();
     canvas.translate(_px, _py + bob);

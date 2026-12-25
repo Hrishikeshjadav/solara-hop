@@ -527,7 +527,7 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '10 WORLDS  ·  100 LEVELS  ·  6 HEROES  ·  v3.0',
+                      '10 WORLDS  ·  100 LEVELS  ·  4 HEROES  ·  v3.1',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,
@@ -573,206 +573,114 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  // Stylish cinematic Welcome Screen right after Loading Screen featuring Developer: HRISHIKESH
+  // Distinct calm Welcome Screen (bg_1 Amber Canyon 3D) featuring Developer: HRISHIKESH & original 3D hero trio
   Widget _buildWelcomeScreen() {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () => setState(() => _screen = _Screen.title),
       child: Container(
-        decoration: const BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [Color(0xFF0A1F3D), Color(0xFF0D3A69), Color(0xFF071324)],
-          ),
-        ),
+        color: const Color(0xFF1F1209),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Opacity(
-              opacity: 0.42,
-              child: Image.asset('assets/images/bg_4.jpg', fit: BoxFit.cover),
-            ),
-            // Warm radial sunbeam glow
+            Image.asset('assets/images/bg_1.jpg', fit: BoxFit.cover),
+            // Warm cinematic dusk vignette for crisp legibility
             Container(
               decoration: const BoxDecoration(
-                gradient: RadialGradient(
-                  center: Alignment(-0.15, -0.1),
-                  radius: 0.95,
-                  colors: [Color(0x55FDE047), Color(0x220EA5E9), Color(0xBB071324)],
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x551A0F07), Color(0x77160C05), Color(0xBB0F0804)],
                 ),
               ),
             ),
             SafeArea(
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-                child: Row(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    // Left 3D hero showcase
+                    // Title & Prominent Developer Crest
+                    const Text(
+                      "HARI'S MARIO",
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 44,
+                        height: 1.0,
+                        fontWeight: FontWeight.w900,
+                        color: Color(0xFFFEF08A),
+                        letterSpacing: 2.2,
+                        shadows: [
+                          Shadow(color: Color(0xFF92400E), offset: Offset(0, 5), blurRadius: 0),
+                          Shadow(color: Colors.black87, offset: Offset(0, 10), blurRadius: 20),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 7),
+                      decoration: BoxDecoration(
+                        color: const Color(0xCC1B1108),
+                        borderRadius: BorderRadius.circular(99),
+                        border: Border.all(color: const Color(0xFFFBBF24), width: 1.8),
+                        boxShadow: const [BoxShadow(color: Color(0x55FBBF24), blurRadius: 18)],
+                      ),
+                      child: const Text(
+                        'Developer: HRISHIKESH',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w900,
+                          color: Color(0xFFFEF08A),
+                          letterSpacing: 1.1,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    // Clean Original 3D Hero Trio (ZERO villains!)
                     Expanded(
-                      flex: 4,
                       child: AnimatedBuilder(
                         animation: _floatCtrl,
                         builder: (_, __) {
-                          final dy = (_floatCtrl.value - 0.5) * 14;
-                          return Stack(
-                            alignment: Alignment.center,
+                          final dy = (_floatCtrl.value - 0.5) * 10;
+                          return Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
-                              Container(
-                                width: 170,
-                                height: 170,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: const Color(0xFFFDE047).withAlpha(85),
-                                      blurRadius: 60,
-                                      spreadRadius: 12,
-                                    ),
-                                  ],
-                                ),
-                              ),
                               Transform.translate(
-                                offset: Offset(-8, dy),
-                                child: Image.asset('assets/images/sol_run.png', height: 225, fit: BoxFit.contain),
+                                offset: Offset(0, -dy * 0.8),
+                                child: Image.asset('assets/images/hero_blaze_fox.png', height: 145, fit: BoxFit.contain),
                               ),
-                              Positioned(
-                                top: 14,
-                                right: 8,
-                                child: Transform.translate(
-                                  offset: Offset(0, -dy * 0.9),
-                                  child: Image.asset('assets/images/luma_guide.png', height: 78, fit: BoxFit.contain),
-                                ),
+                              const SizedBox(width: 24),
+                              Transform.translate(
+                                offset: Offset(0, dy),
+                                child: Image.asset('assets/images/sol_run.png', height: 175, fit: BoxFit.contain),
+                              ),
+                              const SizedBox(width: 24),
+                              Transform.translate(
+                                offset: Offset(0, -dy * 0.8),
+                                child: Image.asset('assets/images/hero_frost_cub.png', height: 140, fit: BoxFit.contain),
                               ),
                             ],
                           );
                         },
                       ),
                     ),
-                    // Center stylish Welcome card with Developer: HRISHIKESH
-                    Expanded(
-                      flex: 6,
-                      child: SingleChildScrollView(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-                              decoration: BoxDecoration(
-                                color: const Color(0x9908172B),
-                                borderRadius: BorderRadius.circular(99),
-                                border: Border.all(color: const Color(0xFF7DD3FC), width: 1.2),
-                              ),
-                              child: const Text(
-                                'EDITION v3.0  ·  ORIGINAL 3D PLATFORMER',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w900,
-                                  color: Color(0xFF7DD3FC),
-                                  letterSpacing: 1.6,
-                                ),
-                              ),
-                            ),
-                            const SizedBox(height: 10),
-                            const Text(
-                              "HARI'S MARIO",
-                              textAlign: TextAlign.center,
-                              style: TextStyle(
-                                fontSize: 42,
-                                height: 1.0,
-                                fontWeight: FontWeight.w900,
-                                color: Color(0xFFFEF08A),
-                                letterSpacing: 2.0,
-                                shadows: [
-                                  Shadow(color: Color(0xFFB45309), offset: Offset(0, 5), blurRadius: 0),
-                                  Shadow(color: Color(0xAA000000), offset: Offset(0, 8), blurRadius: 18),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            // Prominent gleaming Developer Credit Badge
-                            Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 10),
-                              decoration: BoxDecoration(
-                                gradient: const LinearGradient(
-                                  colors: [Color(0xEE0B1E38), Color(0xEE183760), Color(0xEE0B1E38)],
-                                ),
-                                borderRadius: BorderRadius.circular(18),
-                                border: Border.all(color: const Color(0xFFFBBF24), width: 2.0),
-                                boxShadow: const [
-                                  BoxShadow(color: Color(0x66FBBF24), blurRadius: 20, spreadRadius: 1),
-                                ],
-                              ),
-                              child: const Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Text(
-                                    'CREATED & DIRECTED BY',
-                                    style: TextStyle(
-                                      fontSize: 9.5,
-                                      fontWeight: FontWeight.w800,
-                                      color: Color(0xFFBAE6FD),
-                                      letterSpacing: 2.2,
-                                    ),
-                                  ),
-                                  SizedBox(height: 2),
-                                  Text(
-                                    'Developer: HRISHIKESH',
-                                    style: TextStyle(
-                                      fontSize: 20,
-                                      fontWeight: FontWeight.w900,
-                                      color: Color(0xFFFEF08A),
-                                      letterSpacing: 1.0,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 14),
-                            const Wrap(
-                              alignment: WrapAlignment.center,
-                              spacing: 8,
-                              runSpacing: 6,
-                              children: [
-                                _FeatureChip('100 Levels'),
-                                _FeatureChip('6 Heroes'),
-                                _FeatureChip('Accelerator Chests'),
-                                _FeatureChip('Solar Bombs'),
-                              ],
-                            ),
-                            const SizedBox(height: 18),
-                            AnimatedBuilder(
-                              animation: _floatCtrl,
-                              builder: (_, __) => Transform.scale(
-                                scale: 1.0 + (_floatCtrl.value - 0.5) * 0.06,
-                                child: SizedBox(
-                                  width: 220,
-                                  child: _btn3D(
-                                    'TAP TO START  ▸',
-                                    () => setState(() => _screen = _Screen.title),
-                                    fontSize: 15.5,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    // Right silhouette teaser (Boss Titan)
-                    Expanded(
-                      flex: 2,
-                      child: AnimatedBuilder(
-                        animation: _floatCtrl,
-                        builder: (_, __) => Transform.translate(
-                          offset: Offset(6, (0.5 - _floatCtrl.value) * 10),
-                          child: Opacity(
-                            opacity: 0.85,
-                            child: Image.asset('assets/images/boss_titan.png', height: 170, fit: BoxFit.contain),
+                    const SizedBox(height: 12),
+                    AnimatedBuilder(
+                      animation: _floatCtrl,
+                      builder: (_, __) => Transform.scale(
+                        scale: 1.0 + (_floatCtrl.value - 0.5) * 0.05,
+                        child: SizedBox(
+                          width: 210,
+                          child: _btn3D(
+                            'PLAY  ▸',
+                            () => setState(() => _screen = _Screen.title),
+                            fontSize: 16,
                           ),
                         ),
                       ),
                     ),
+                    const SizedBox(height: 4),
                   ],
                 ),
               ),
@@ -783,185 +691,163 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  // Distinct calm Main Menu Hub (bg_2 Crystal Grotto 3D waterfall)
   Widget _buildTitleHub() {
     final hero = _activeHero;
     final totalStars = widget.save.stars.values.fold<int>(0, (a, b) => a + b);
-    return Container(
-      color: const Color(0x5A061324),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
-          child: Row(
-            children: [
-              // Active playable hero showcase
-              Flexible(
-                flex: 3,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    AnimatedBuilder(
-                      animation: _floatCtrl,
-                      builder: (_, __) => Transform.translate(
-                        offset: Offset(0, (_floatCtrl.value - 0.5) * 10),
-                        child: ColorFiltered(
-                          colorFilter: hero.tint != null
-                              ? ColorFilter.mode(hero.tint!, BlendMode.srcATop)
-                              : const ColorFilter.mode(Colors.transparent, BlendMode.dst),
-                          child: Image.asset('assets/images/${hero.idleAsset}', height: 175, fit: BoxFit.contain),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/images/bg_2.jpg', fit: BoxFit.cover),
+        Container(color: const Color(0x88061424)),
+        SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            child: Row(
+              children: [
+                // Active playable hero showcase
+                Expanded(
+                  flex: 4,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      AnimatedBuilder(
+                        animation: _floatCtrl,
+                        builder: (_, __) => Transform.translate(
+                          offset: Offset(0, (_floatCtrl.value - 0.5) * 10),
+                          child: Image.asset('assets/images/${hero.idleAsset}', height: 195, fit: BoxFit.contain),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      _pill(
+                        Text(hero.name, style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: hero.glow)),
+                        borderColor: hero.glow.withAlpha(150),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 14),
+                // Clean, un-hectic Menu Hub Card
+                Expanded(
+                  flex: 6,
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Container(
+                        constraints: const BoxConstraints(maxWidth: 420),
+                        padding: const EdgeInsets.all(18),
+                        decoration: BoxDecoration(
+                          color: const Color(0xD6081A2E),
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(color: Colors.white24, width: 1.4),
+                          boxShadow: const [BoxShadow(blurRadius: 28, color: Colors.black54)],
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                const Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      "HARI'S MARIO",
+                                      style: TextStyle(
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.w900,
+                                        color: Color(0xFFFEF08A),
+                                        letterSpacing: 1.0,
+                                      ),
+                                    ),
+                                    Text(
+                                      'Developer: HRISHIKESH',
+                                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Color(0xFF7DD3FC)),
+                                    ),
+                                  ],
+                                ),
+                                Row(
+                                  children: [
+                                    _pill(Text('● ${widget.save.coins}  ★ $totalStars', style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w900, color: Color(0xFFFDE047)))),
+                                    const SizedBox(width: 6),
+                                    _iconBtn(Icons.emoji_events_rounded, () => setState(() => _screen = _Screen.trophies), size: 32),
+                                  ],
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            _btn3D(
+                              widget.save.unlockedLevel > 1
+                                  ? 'CONTINUE  ·  LEVEL ${widget.save.unlockedLevel}'
+                                  : 'START ADVENTURE',
+                              () => _launchLevel(widget.save.unlockedLevel, mode: GameMode.story),
+                              fontSize: 14,
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _btn3D(
+                                    'WORLD MAP',
+                                    () => setState(() => _screen = _Screen.levels),
+                                    top: const Color(0xFF99F6E4),
+                                    bot: const Color(0xFF14B8A6),
+                                    fg: const Color(0xFF042F2E),
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _btn3D(
+                                    'MODES',
+                                    () => setState(() => _screen = _Screen.modes),
+                                    top: const Color(0xFF93C5FD),
+                                    bot: const Color(0xFF2563EB),
+                                    fg: Colors.white,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _btn3D(
+                                    'HEROES',
+                                    () => setState(() => _screen = _Screen.heroes),
+                                    top: const Color(0xFFFDBA74),
+                                    bot: const Color(0xFFEA580C),
+                                    fg: Colors.white,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _btn3D(
+                                    'SETTINGS',
+                                    () => setState(() {
+                                      _settingsReturn = _Screen.title;
+                                      _screen = _Screen.settings;
+                                    }),
+                                    top: const Color(0x38FFFFFF),
+                                    bot: const Color(0x20FFFFFF),
+                                    fg: Colors.white,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
                     ),
-                    const SizedBox(height: 6),
-                    _pill(Text(
-                      hero.name,
-                      style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w900, color: hero.glow),
-                    )),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 12),
-              // Main Menu Hub Card
-              Flexible(
-                flex: 7,
-                child: SingleChildScrollView(
-                  child: Container(
-                    constraints: const BoxConstraints(maxWidth: 460),
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: const Color(0xE0091B30),
-                      borderRadius: BorderRadius.circular(24),
-                      border: Border.all(color: Colors.white30, width: 1.5),
-                      boxShadow: const [BoxShadow(blurRadius: 30, color: Colors.black54)],
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            const Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  "HARI'S MARIO",
-                                  style: TextStyle(
-                                    fontSize: 28,
-                                    fontWeight: FontWeight.w900,
-                                    color: Color(0xFFFEF08A),
-                                    letterSpacing: 1.2,
-                                    shadows: [Shadow(color: Color(0xFFB45309), offset: Offset(0, 3))],
-                                  ),
-                                ),
-                                Text(
-                                  'Developer: HRISHIKESH',
-                                  style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w800, color: Color(0xFF7DD3FC)),
-                                ),
-                              ],
-                            ),
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.end,
-                              children: [
-                                _pill(Text('● ${widget.save.coins}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Color(0xFFFDE047)))),
-                                const SizedBox(height: 4),
-                                _pill(Text('★ $totalStars/300  ◆ ${widget.save.shards.length}/10', style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white))),
-                              ],
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        _btn3D(
-                          widget.save.unlockedLevel > 1
-                              ? 'CONTINUE STORY  ·  LEVEL ${widget.save.unlockedLevel}'
-                              : 'PLAY STORY ADVENTURE',
-                          () => _launchLevel(widget.save.unlockedLevel, mode: GameMode.story),
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _btn3D(
-                                'WORLD MAP',
-                                () => setState(() => _screen = _Screen.levels),
-                                top: const Color(0xFF99F6E4),
-                                bot: const Color(0xFF14B8A6),
-                                fg: const Color(0xFF042F2E),
-                                fontSize: 12,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _btn3D(
-                                'MODES (3)',
-                                () => setState(() => _screen = _Screen.modes),
-                                top: const Color(0xFF93C5FD),
-                                bot: const Color(0xFF2563EB),
-                                fg: Colors.white,
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Row(
-                          children: [
-                            Expanded(
-                              child: _btn3D(
-                                'HEROES (6)',
-                                () => setState(() => _screen = _Screen.heroes),
-                                top: const Color(0xFFFDBA74),
-                                bot: const Color(0xFFEA580C),
-                                fg: Colors.white,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _btn3D(
-                                'TROPHIES',
-                                () => setState(() => _screen = _Screen.trophies),
-                                top: const Color(0x38FFFFFF),
-                                bot: const Color(0x20FFFFFF),
-                                fg: Colors.white,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: _btn3D(
-                                'SETTINGS',
-                                () => setState(() {
-                                  _settingsReturn = _Screen.title;
-                                  _screen = _Screen.settings;
-                                }),
-                                top: const Color(0x38FFFFFF),
-                                bot: const Color(0x20FFFFFF),
-                                fg: Colors.white,
-                                fontSize: 11.5,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ],
-                    ),
                   ),
                 ),
-              ),
-              const SizedBox(width: 10),
-              // Floating Luma on right
-              Flexible(
-                flex: 2,
-                child: AnimatedBuilder(
-                  animation: _floatCtrl,
-                  builder: (_, __) => Transform.translate(
-                    offset: Offset(0, (0.5 - _floatCtrl.value) * 14),
-                    child: Image.asset('assets/images/luma_guide.png', height: 112, fit: BoxFit.contain),
-                  ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -1548,11 +1434,11 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
-  // 6 Distinct Playable 3D Characters
+  // 4 Original 3D Hero Characters (Zero reused villains!)
   Widget _buildHeroesShop() {
     return _modalShell(
-      title: 'Playable Heroes (6 Distinct Characters)',
-      maxWidth: 780,
+      title: 'Playable Heroes (4 Original 3D Heroes)',
+      maxWidth: 700,
       maxHeight: 330,
       onClose: () => setState(() => _screen = _Screen.title),
       headerRight: _pill(Text('● ${widget.save.coins}', style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12, color: Color(0xFFFDE047)))),
@@ -1975,74 +1861,111 @@ class _GameScreenState extends State<GameScreen>
     );
   }
 
+  // Distinct calm Midnight Aurora Pause Screen (bg_pause.jpg) — zero hectic gameplay bleed-through
   Widget _buildPause() {
-    return Container(
-      color: const Color(0xA607111E),
-      alignment: Alignment.center,
-      child: SingleChildScrollView(
-        child: Container(
-          width: 330,
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: const Color(0xF50B1D33),
-            borderRadius: BorderRadius.circular(24),
-            border: Border.all(color: Colors.white30),
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('PAUSED', style: TextStyle(fontSize: 25, fontWeight: FontWeight.w900, color: Color(0xFFFEF08A))),
-              const SizedBox(height: 12),
-              _btn3D('RESUME', () {
-                _game.resumeGame();
-                setState(() => _screen = _Screen.playing);
-                _focusNode.requestFocus();
-              }),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _btn3D(
-                      'SETTINGS',
-                      () => setState(() {
-                        _settingsReturn = _Screen.paused;
-                        _screen = _Screen.settings;
-                      }),
-                      top: const Color(0xFF93C5FD),
-                      bot: const Color(0xFF2563EB),
-                      fg: Colors.white,
-                      fontSize: 12,
+    final hero = _activeHero;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Image.asset('assets/images/bg_pause.jpg', fit: BoxFit.cover),
+        Container(color: const Color(0x66040A16)),
+        SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 10),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Flexible(
+                      flex: 3,
+                      child: AnimatedBuilder(
+                        animation: _floatCtrl,
+                        builder: (_, __) => Transform.translate(
+                          offset: Offset(0, (_floatCtrl.value - 0.5) * 10),
+                          child: Image.asset('assets/images/${hero.idleAsset}', height: 150, fit: BoxFit.contain),
+                        ),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _btn3D(
-                      'RESTART',
-                      () => _launchLevel(_hud.levelNum, mode: _hud.mode, wave: _hud.wave),
-                      top: const Color(0xFF99F6E4),
-                      bot: const Color(0xFF14B8A6),
-                      fg: const Color(0xFF042F2E),
-                      fontSize: 12,
+                    const SizedBox(width: 22),
+                    Container(
+                      width: 320,
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: const Color(0xD8091A30),
+                        borderRadius: BorderRadius.circular(24),
+                        border: Border.all(color: Colors.white24, width: 1.4),
+                        boxShadow: const [BoxShadow(blurRadius: 30, color: Colors.black54)],
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('PAUSED', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Color(0xFFFEF08A), letterSpacing: 1.5)),
+                          const SizedBox(height: 2),
+                          Text(
+                            _hud.mode == GameMode.endless
+                                ? 'Endless Sky Run · Wave ${_hud.wave}'
+                                : 'World ${_hud.worldIdx + 1}-${((_hud.levelNum - 1) % 10) + 1} · ${_hud.title}',
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Color(0xFFBAE6FD)),
+                          ),
+                          const SizedBox(height: 14),
+                          _btn3D('RESUME', () {
+                            _game.resumeGame();
+                            setState(() => _screen = _Screen.playing);
+                            _focusNode.requestFocus();
+                          }),
+                          const SizedBox(height: 9),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _btn3D(
+                                  'SETTINGS',
+                                  () => setState(() {
+                                    _settingsReturn = _Screen.paused;
+                                    _screen = _Screen.settings;
+                                  }),
+                                  top: const Color(0xFF93C5FD),
+                                  bot: const Color(0xFF2563EB),
+                                  fg: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _btn3D(
+                                  'RESTART',
+                                  () => _launchLevel(_hud.levelNum, mode: _hud.mode, wave: _hud.wave),
+                                  top: const Color(0xFF99F6E4),
+                                  bot: const Color(0xFF14B8A6),
+                                  fg: const Color(0xFF042F2E),
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 9),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: _btn3D('WORLD MAP', () => setState(() => _screen = _Screen.levels), top: Colors.white24, bot: Colors.white12, fg: Colors.white, fontSize: 11.5),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: _btn3D('MAIN MENU', () => setState(() => _screen = _Screen.title), top: Colors.white24, bot: Colors.white12, fg: Colors.white, fontSize: 11.5),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: _btn3D('WORLD MAP', () => setState(() => _screen = _Screen.levels), top: Colors.white24, bot: Colors.white12, fg: Colors.white, fontSize: 11.5),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _btn3D('MAIN MENU', () => setState(() => _screen = _Screen.title), top: Colors.white24, bot: Colors.white12, fg: Colors.white, fontSize: 11.5),
-                  ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
@@ -2158,24 +2081,6 @@ class _GameScreenState extends State<GameScreen>
           ],
         ),
       ),
-    );
-  }
-}
-
-class _FeatureChip extends StatelessWidget {
-  final String text;
-  const _FeatureChip(this.text);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-      decoration: BoxDecoration(
-        color: const Color(0x8807172A),
-        borderRadius: BorderRadius.circular(99),
-        border: Border.all(color: Colors.white24),
-      ),
-      child: Text(text, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w800, color: Colors.white70)),
     );
   }
 }
