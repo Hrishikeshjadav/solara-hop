@@ -298,8 +298,8 @@ LevelData buildLevel(int levelNum) {
         hazards.add(BiomeHazardSpec('updraft', leftX + 1, floor - 6, w: 2, h: 6, param: 1.0));
         hazards.add(BiomeHazardSpec('updraft', rightX + 1, floor - 6, w: 2, h: 6, param: 1.0));
         break;
-      case 5: // Ruin swinging pendulum blade
-        hazards.add(BiomeHazardSpec('pendulum', mid, 2, w: 4.6, param: 2.1, phase: 0));
+      case 5: // Ruin swinging pendulum blade (sweeps cleanly across jump/head height!)
+        hazards.add(BiomeHazardSpec('pendulum', mid, 4, w: 6.2, param: 2.15, phase: 0));
         break;
       case 6: // Coral launching bubble jets
         hazards.add(BiomeHazardSpec('bubble_jet', leftX + 5, floor - 1, h: 5.0, param: 2.6, phase: 0));
@@ -381,8 +381,8 @@ LevelData buildLevel(int levelNum) {
       }
     }
 
-    // Tougher, genuinely rewarding 2-phase Boss HP & speed! (W1: 5 HP -> W10: 11 HP)
-    final hp = 5 + ((worldIdx * 6) / 9).round();
+    // Rewarding 2-phase (W1-W5) & 3-phase (W6-W10) Boss HP & speed! (W1: 6 HP -> W10: 14 HP)
+    final hp = 6 + ((worldIdx * 8) / 9).round();
     return LevelData(
       levelNum: levelNum, worldIdx: worldIdx, stageInWorld: stageInWorld,
       title: title, isBoss: true, hasCaveRoof: hasCaveRoof, hasLavaPits: hasLavaPits,
@@ -390,7 +390,7 @@ LevelData buildLevel(int levelNum) {
       spawnC: 3.5, spawnR: floor - 2.0, goalC: cols - 4.5, goalR: floor - 1.0,
       checkpoint: null, coins: cleanBossCoins, stars: stars, chests: chests, props: cleanBossProps, enemies: enemies,
       movingPlatforms: moving, firebars: firebars, hazards: hazards,
-      boss: BossSpec(bossC, floor - 2, hp, 84 + worldIdx * 5.2, 2, cols - 3, max(1.65, 2.75 - worldIdx * 0.12)),
+      boss: BossSpec(bossC, floor - 2, hp, 88 + worldIdx * 5.6, 2, cols - 3, max(1.55, 2.65 - worldIdx * 0.12)),
       parTime: 65 + worldIdx * 6,
       timeLimit: 135 + worldIdx * 10,
       difficultyFactor: diff,
@@ -1067,8 +1067,9 @@ LevelData buildLevel(int levelNum) {
       case 'sand_geyser_run':
         // W2 Canyon: Timed vertical sand geysers erupting between sandstone pillars!
         _fillGround(grid, curC, curC + 15, curY);
-        hazards.add(BiomeHazardSpec('sand_geyser', curC + 4, curY - 1, h: 4.5, param: 2.8, phase: 0.0));
-        hazards.add(BiomeHazardSpec('sand_geyser', curC + 10, curY - 1, h: 4.5, param: 2.8, phase: 1.4));
+        final phG = rng.next() * 1.4;
+        hazards.add(BiomeHazardSpec('sand_geyser', curC + 4, curY - 1, h: 4.5, param: max(2.2, 2.9 - diff * 0.4), phase: phG));
+        hazards.add(BiomeHazardSpec('sand_geyser', curC + 10, curY - 1, h: 4.5, param: max(2.2, 2.9 - diff * 0.4), phase: phG + 1.35));
         _set(grid, curC + 7, curY - 2, 'O');
         _coinArc(coins, curC + 3, curC + 11, curY - 5, curY - 3);
         starCands.add(GridPoint(curC + 7, curY - 5));
@@ -1080,13 +1081,13 @@ LevelData buildLevel(int levelNum) {
       case 'dart_canyon':
         // W2/W6: Ancient stone dart totems firing periodic horizontal darts!
         _fillGround(grid, curC, curC + 14, curY);
-        hazards.add(BiomeHazardSpec('dart_totem', curC + 12, curY - 1, param: max(1.9, 2.9 - diff * 0.8), phase: 0.4));
+        hazards.add(BiomeHazardSpec('dart_totem', curC + 12, curY - 1, param: max(1.65, 2.8 - diff * 0.9), phase: rng.next()));
         _set(grid, curC + 5, curY - 3, 'F');
         _set(grid, curC + 6, curY - 3, 'F');
         _set(grid, curC + 7, curY - 3, 'F');
         _coinLine(coins, curC + 4, curC + 8, curY - 4);
         starCands.add(GridPoint(curC + 6, curY - 5));
-        enemies.add(EnemySpawn('beetle', curC + 9, curY - 1, curC + 4, curC + 11));
+        enemies.add(EnemySpawn(rng.next() > 0.45 ? 'beetle' : 'puff', curC + 9, curY - 1, curC + 3, curC + 11));
         curC += 15;
         break;
 
@@ -1107,8 +1108,9 @@ LevelData buildLevel(int levelNum) {
       case 'crystal_laser_run':
         // W3 Crystal Grotto: Pulsing cyan quartz laser pillars between ledges!
         _fillGround(grid, curC, curC + 15, curY);
-        hazards.add(BiomeHazardSpec('laser', curC + 5, 1, h: curY - 1.0, param: 3.1, phase: 0.0));
-        hazards.add(BiomeHazardSpec('laser', curC + 11, 1, h: curY - 1.0, param: 3.1, phase: 1.55));
+        final phL = rng.next() * 1.5;
+        hazards.add(BiomeHazardSpec('laser', curC + 5, 1, h: curY - 1.0, param: max(2.4, 3.2 - diff * 0.5), phase: phL));
+        hazards.add(BiomeHazardSpec('laser', curC + 11, 1, h: curY - 1.0, param: max(2.4, 3.2 - diff * 0.5), phase: phL + 1.45));
         _set(grid, curC + 8, curY - 3, 'F');
         _set(grid, curC + 9, curY - 3, 'F');
         _coinLine(coins, curC + 6, curC + 10, curY - 4);
@@ -1134,7 +1136,8 @@ LevelData buildLevel(int levelNum) {
       case 'frost_gust_run':
         // W4 Frost Peak: Swirling blizzard headwind pushing against your sprint!
         _fillGround(grid, curC, curC + 15, curY);
-        hazards.add(BiomeHazardSpec('frost_gust', curC + 3, max(4, curY - 5), w: 9, h: 5, param: -52));
+        final gustTop = max(4, curY - 5);
+        hazards.add(BiomeHazardSpec('frost_gust', curC + 3, gustTop, w: 9, h: (curY - gustTop).toDouble(), param: -(48 + diff * 18)));
         _set(grid, curC + 5, curY - 1, '^');
         _set(grid, curC + 9, curY - 1, '^');
         _set(grid, curC + 7, curY - 3, 'Q');
@@ -1147,7 +1150,8 @@ LevelData buildLevel(int levelNum) {
       case 'updraft_climb':
         // W5/W10: Shimmering sky updraft columns that carry you high to floating coin decks!
         _fillGround(grid, curC, curC + 3, curY);
-        hazards.add(BiomeHazardSpec('updraft', curC + 4, max(3, curY - 7), w: 2.5, h: 8, param: 1.0));
+        final upTop = max(3, curY - 7);
+        hazards.add(BiomeHazardSpec('updraft', curC + 4, upTop, w: 2.5, h: (curY - upTop + 1).toDouble(), param: 1.0));
         for (int c = curC + 7; c <= curC + 10; c++) {
           _set(grid, c, max(5, curY - 5), 'F');
         }
@@ -1165,8 +1169,9 @@ LevelData buildLevel(int levelNum) {
         for (int c = curC + 3; c <= curC + 11; c++) {
           _set(grid, c, curY, 'F');
         }
-        hazards.add(BiomeHazardSpec('thunder_cloud', curC + 6, max(2, curY - 6), param: 3.0, phase: 0.2));
-        hazards.add(BiomeHazardSpec('thunder_cloud', curC + 10, max(2, curY - 6), param: 3.0, phase: 1.7));
+        final phT = rng.next() * 1.4;
+        hazards.add(BiomeHazardSpec('thunder_cloud', curC + 6, max(2, curY - 6), param: max(2.2, 3.0 - diff * 0.5), phase: phT));
+        hazards.add(BiomeHazardSpec('thunder_cloud', curC + 10, max(2, curY - 6), param: max(2.2, 3.0 - diff * 0.5), phase: phT + 1.5));
         _coinLine(coins, curC + 4, curC + 10, curY - 2);
         starCands.add(GridPoint(curC + 8, curY - 4));
         _fillGround(grid, curC + 12, curC + 15, curY);
@@ -1174,10 +1179,12 @@ LevelData buildLevel(int levelNum) {
         break;
 
       case 'pendulum_hall':
-        // W6/W8/W10: Iconic swinging temple axe / wrecking pendulum!
+        // W6/W8/W10: Iconic swinging temple axe / wrecking pendulum sweeping jump height!
         _fillGround(grid, curC, curC + 16, curY);
-        hazards.add(BiomeHazardSpec('pendulum', curC + 6, max(2, curY - 6), w: 4.5, param: 1.85 + diff * 0.45, phase: 0.0));
-        hazards.add(BiomeHazardSpec('pendulum', curC + 12, max(2, curY - 6), w: 4.5, param: -(1.95 + diff * 0.45), phase: pi / 2));
+        final pR = max(2, curY - 6);
+        final pLen = (curY - pR - 1.0).clamp(3.8, 5.2);
+        hazards.add(BiomeHazardSpec('pendulum', curC + 6, pR, w: pLen, param: 1.85 + diff * 0.55, phase: rng.next() * 1.2));
+        hazards.add(BiomeHazardSpec('pendulum', curC + 12, pR, w: pLen, param: -(1.95 + diff * 0.55), phase: pi / 2 + rng.next() * 0.8));
         _coinArc(coins, curC + 4, curC + 13, curY - 4, curY - 2);
         starCands.add(GridPoint(curC + 9, curY - 5));
         chestCands.add(ChestSpawn('gold', curC + 15, curY - 1));
@@ -1187,8 +1194,9 @@ LevelData buildLevel(int levelNum) {
       case 'bubble_jet_run':
         // W7 Coral Atoll: Playful bursting sea bubble jets that launch you up onto coral decks!
         _fillGround(grid, curC, curC + 15, curY);
-        hazards.add(BiomeHazardSpec('bubble_jet', curC + 4, curY - 1, h: 5.5, param: 2.5, phase: 0.0));
-        hazards.add(BiomeHazardSpec('bubble_jet', curC + 10, curY - 1, h: 5.5, param: 2.5, phase: 1.25));
+        final phB = rng.next() * 1.2;
+        hazards.add(BiomeHazardSpec('bubble_jet', curC + 4, curY - 1, h: 5.5, param: 2.5, phase: phB));
+        hazards.add(BiomeHazardSpec('bubble_jet', curC + 10, curY - 1, h: 5.5, param: 2.5, phase: phB + 1.25));
         for (int c = curC + 6; c <= curC + 8; c++) {
           _set(grid, c, max(5, curY - 4), 'F');
         }
@@ -1201,7 +1209,7 @@ LevelData buildLevel(int levelNum) {
       case 'sawblade_run':
         // W8/W9/W10: Sliding spinning steel buzzsaw on a riveted floor track!
         _fillGround(grid, curC, curC + 15, curY);
-        hazards.add(BiomeHazardSpec('saw', curC + 3, curY - 1, w: 9, param: 1.65 + diff * 0.65));
+        hazards.add(BiomeHazardSpec('saw', curC + 3, curY - 1, w: 9, param: 1.7 + diff * 0.85, phase: rng.next() * 2.0));
         _set(grid, curC + 6, curY - 3, 'F');
         _set(grid, curC + 7, curY - 3, 'F');
         _set(grid, curC + 8, curY - 3, 'F');
@@ -1214,9 +1222,10 @@ LevelData buildLevel(int levelNum) {
       case 'steam_vent_hall':
         // W8/W9: Timed scalding steam vents bursting from brass pipes!
         _fillGround(grid, curC, curC + 15, curY);
-        hazards.add(BiomeHazardSpec('steam_vent', curC + 4, curY - 1, h: 4.5, param: 2.6, phase: 0.0));
-        hazards.add(BiomeHazardSpec('steam_vent', curC + 9, curY - 1, h: 4.5, param: 2.6, phase: 1.3));
-        hazards.add(BiomeHazardSpec('steam_vent', curC + 13, curY - 1, h: 4.5, param: 2.6, phase: 0.65));
+        final phS = rng.next() * 1.1;
+        hazards.add(BiomeHazardSpec('steam_vent', curC + 4, curY - 1, h: 4.5, param: max(2.1, 2.7 - diff * 0.4), phase: phS));
+        hazards.add(BiomeHazardSpec('steam_vent', curC + 9, curY - 1, h: 4.5, param: max(2.1, 2.7 - diff * 0.4), phase: phS + 1.3));
+        hazards.add(BiomeHazardSpec('steam_vent', curC + 13, curY - 1, h: 4.5, param: max(2.1, 2.7 - diff * 0.4), phase: phS + 0.65));
         _set(grid, curC + 6, curY - 3, 'Q');
         _coinArc(coins, curC + 4, curC + 12, curY - 5, curY - 3);
         starCands.add(GridPoint(curC + 9, curY - 6));
@@ -1230,8 +1239,9 @@ LevelData buildLevel(int levelNum) {
         _set(grid, curC + 7, curY, 'X');
         _set(grid, curC + 10, curY, 'X');
         _set(grid, curC + 11, curY, 'X');
-        hazards.add(BiomeHazardSpec('podoboo', curC + 4, kLevelRows - 1, h: 6.2, param: 2.3, phase: 0.0));
-        hazards.add(BiomeHazardSpec('podoboo', curC + 8, kLevelRows - 1, h: 6.8, param: 2.5, phase: 1.15));
+        final phP = rng.next() * 1.0;
+        hazards.add(BiomeHazardSpec('podoboo', curC + 4, kLevelRows - 1, h: 6.2 + rng.next() * 0.8, param: max(1.9, 2.4 - diff * 0.3), phase: phP));
+        hazards.add(BiomeHazardSpec('podoboo', curC + 8, kLevelRows - 1, h: 6.6 + rng.next() * 0.8, param: max(2.0, 2.6 - diff * 0.3), phase: phP + 1.15));
         _coinArc(coins, curC + 4, curC + 11, curY - 4, curY - 2);
         starCands.add(GridPoint(curC + 8, curY - 5));
         _fillGround(grid, curC + 13, curC + 16, curY);
@@ -1241,9 +1251,11 @@ LevelData buildLevel(int levelNum) {
       case 'astral_laser_hall':
         // W10 Astral Summit: Pulsing golden-violet cosmic beams + updraft bypass!
         _fillGround(grid, curC, curC + 16, curY);
-        hazards.add(BiomeHazardSpec('astral_laser', curC + 5, 1, h: curY - 1.0, param: 2.8, phase: 0.0));
-        hazards.add(BiomeHazardSpec('astral_laser', curC + 11, 1, h: curY - 1.0, param: 2.8, phase: 1.4));
-        hazards.add(BiomeHazardSpec('updraft', curC + 8, max(3, curY - 6), w: 2, h: 6, param: 1.0));
+        final phA = rng.next() * 1.2;
+        final upA = max(3, curY - 6);
+        hazards.add(BiomeHazardSpec('astral_laser', curC + 5, 1, h: curY - 1.0, param: max(2.2, 2.8 - diff * 0.4), phase: phA));
+        hazards.add(BiomeHazardSpec('astral_laser', curC + 11, 1, h: curY - 1.0, param: max(2.2, 2.8 - diff * 0.4), phase: phA + 1.4));
+        hazards.add(BiomeHazardSpec('updraft', curC + 8, upA, w: 2, h: (curY - upA).toDouble(), param: 1.0));
         _coinLine(coins, curC + 6, curC + 10, curY - 5);
         starCands.add(GridPoint(curC + 8, curY - 6));
         chestCands.add(ChestSpawn('gold', curC + 15, curY - 1));

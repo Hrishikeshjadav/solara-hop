@@ -1,16 +1,41 @@
-# Hari's Mario (v4.0.0)
+# Hari's Mario (v4.1.0)
 
 **Developer: HRISHIKESH**
 
-A full-fledged **2.5D platformer for Android (~85 MB)**, built natively with **Flutter 3.50 + Flame 1.38 + Dart + Gradle** — featuring **10 completely unique 3D Biome Final Bosses (2-phase enraged battles!)**, **16 interactive biome-unique obstacles & elements**, **100 individually authored stage blueprints** with escalating lengths & double checkpoints, **5 rich stereo 44.1 kHz biome soundtracks**, **full articulated hero, villain (`puff`, `beetle`, 3-part flapping `bat`) & boss animations** (zero stickers!), **5 dedicated 3D UI screen backdrops**, **8 original 3D heroes with working abilities**, and **10/10 unique 3D biome panoramas**.
+A full-fledged **2.5D platformer for Android (~87 MB)**, built natively with **Flutter 3.50 + Flame 1.38 + Dart + Gradle** — featuring **Hero-Tracking Smart Villain AI** (every enemy spots, alerts `!`, follows, charges, lunges, or dive-swoops straight at you!), **10 Unique 3D Biome Final Bosses with 3 distinct moves each & 3-Phase Fury battles** (real knockback, stagger stars, hit-counters & aimed attacks!), **100 genuinely unique level blueprints** (unique chunk sequences + 100 unique elevation curves!), **16 interactive biome-unique obstacles**, **5 rich stereo 44.1 kHz biome soundtracks**, **articulated hero/villain/boss animations**, and **8 original 3D heroes**.
 
 ## Download Android APK
 
-**[Download Hari's Mario v4.0.0 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
+**[Download Hari's Mario v4.1.0 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
 
 - Or open the file page on GitHub: [SolaraHop.apk on GitHub](https://github.com/Hrishikeshjadav/solara-hop/blob/main/SolaraHop.apk)
 - Native ABIs included: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 - **Install tip:** Tap the downloaded `SolaraHop.apk` on Android and allow *Install unknown apps* once for your browser or Files app. Works **100% offline**.
+
+## What's New in v4.1.0
+- **Smart Hero-Tracking Villain AI (Every Enemy Follows & Attacks Where You Go!):**
+  - **Puff (Lunge Stalker):** Spots you with `!` alert hop → chases you safely across platforms → lunges straight at you!
+  - **Beetle (Armored Bull-Charger):** Spots you → crouching telegraph with sparks → charges fast (`2.55×` speed!) straight at you → skids & recovers!
+  - **Bat (Swooping Stalker):** Locks onto your `(x, y)` with a red target ring → tucks wings & dive-swoops diagonally at you → climbs back to stalk again!
+- **10 Unique 3D Final Bosses — 3 Distinct Moves Each, Aimed Hero-Tracking & 3-Phase Battles!**
+  - Bosses now **track & face you**, **aim projectiles/beams directly at your platform** (no camping on ledges!), and rotate through **3 unique signature moves per biome**:
+    - **W1 Grove Titan:** Leaf Slam · Root Spikes · Acorn Barrage
+    - **W2 Canyon Titan:** Dune Charge · Aimed Sand Shards · Tremor Stomp
+    - **W3 Crystal Warden:** Aimed Prism Shards · Crystal Spire Beam · Prism Leap
+    - **W4 Yeti Sentinel:** Glacier Slam · Frost Orbs · **Blizzard Gale** (pushes you back with wind!)
+    - **W5 Storm Colossus:** Tracking Sky Bolt · Thunder Leap · Spark Fan
+    - **W6 Ruin Guardian:** Relic Quake · Aimed Dart Volley · Altar Drop-Slam
+    - **W7 Tide Crusher:** Bubble Volley · **Tidal Wave Rush** · Riptide Slam
+    - **W8 Clockwork Rex:** Rolling Cogwheel · Piston Rush · **Triple Cog Rain**
+    - **W9 Inferno Lord:** Magma Meteors · **Flame Pillar** under your boots · Hellfire Slam
+    - **W10 Eclipse Sovereign:** Aimed Nova Fan · **Judgement Bolt Barrage** · Cosmic Slam!
+  - **Massive Hit Feedback ("Hitting Level"):** Hitbox matched cleanly to the 178 px boss sculpture (`104×142`), **Solar Slam = 2× `SLAM CRIT!`**, **Turbo Bomb = 2× `TURBO CRIT!`**, real **knockback + stagger dizzy stars + white shock-ring + HP counter**, **Phase 2: ENRAGED!** at 55% HP, and **Phase 3: FINAL FURY!** on W6–W10 bosses!
+- **Deep Bug Audit & Fixes Across Levels, Bosses & Hazards:**
+  - Fixed `boss_4` (Storm Colossus) leg split (`0.65 → 0.50`) and refined all 10 boss splits against the sculpted art; removed crude vector rings/gears that overlapped `boss_4`/`boss_7`/`boss_9`'s real art!
+  - Fixed **Story Boss portraits** so all 10 chapter boss intros display their real bespoke `boss_0.png`–`boss_9.png`!
+  - Fixed **toadstool cap hitbox** (`baseY - 46`), added **solid stomp/bump collision to `dart_totem`**, lowered **W6 boss pendulum** to sweep jump height, clamped `updraft`/`frost_gust` heights cleanly above floor, and added **molten rift braziers** under W10 `podoboo` fireballs!
+  - **100/100 Truly Unique Levels:** Regenerated `lib/level_blueprints.dart` with **90/90 unique chunk sequences**, **100/100 unique elevation curves**, **zero adjacent duplicate chunks**, and per-level hazard phase/timing jitter!
+- **Core Mario Physics Unchanged.**
 
 ## What's New in v4.0.0
 - **10 Brand-New, Unique, Full-3D Biome Final Bosses (`boss_0.png`–`boss_9.png`) + 2-Phase Enraged Battles!**

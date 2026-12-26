@@ -1,7 +1,7 @@
 name: solara_hop_native
-description: "Hari's Mario by Developer: HRISHIKESH — Native Flutter & Flame 2.5D Platformer with 100 Individual Levels, 10 Unique 3D Biome Bosses (2-Phase), 16 Interactive Biome Hazards, 8 Articulated Heroes, 5 Stereo Soundtracks, Chests, Accelerator Boots & Solar Bombs."
+description: "Hari's Mario by Developer: HRISHIKESH — Native Flutter & Flame 2.5D Platformer with 100 Unique Levels, Hero-Tracking Smart Enemy & 3-Phase Boss AI, 10 Unique 3D Bosses, 16 Interactive Biome Hazards, 8 Articulated Heroes & 5 Stereo Soundtracks."
 publish_to: 'none'
-version: 4.0.0+11
+version: 4.1.0+12
 
 environment:
   sdk: ^3.10.0

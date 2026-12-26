@@ -531,7 +531,7 @@ class _GameScreenState extends State<GameScreen>
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v4.0',
+                      '10 WORLDS  ·  100 LEVELS  ·  8 HEROES  ·  v4.1',
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w800,

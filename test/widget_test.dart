@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:solara_hop_native/audio_service.dart';
 import 'package:solara_hop_native/game_engine.dart';
+import 'package:solara_hop_native/level_blueprints.dart';
 import 'package:solara_hop_native/levels.dart';
 import 'package:solara_hop_native/save_service.dart';
+import 'package:solara_hop_native/story.dart';
 import 'package:solara_hop_native/themes.dart';
 
 void main() {
@@ -346,5 +348,68 @@ void main() {
     expect(buildLevel(1).cols, lessThan(buildLevel(55).cols), reason: 'W6-5 should be longer than W1-1');
     expect(buildLevel(55).cols, lessThan(buildLevel(99).cols), reason: 'W10-9 should be longer than W6-5');
     expect(buildLevel(99).extraCheckpoints.isNotEmpty, isTrue, reason: 'Long W10-9 stage should include a 2nd checkpoint');
+  });
+
+  test('v4.1.0 unique story boss portraits, zero adjacent dup chunks, 100 unique elev curves & 3-move boss sweep', () async {
+    for (int w = 0; w < 10; w++) {
+      expect(
+        kStoryChapters[w].bossIntro.portraitAsset,
+        'assets/images/boss_$w.png',
+        reason: 'Chapter ${w + 1} boss intro should use bespoke boss_$w.png portrait',
+      );
+    }
+
+    final seqs = <String>{};
+    final elevs = <String>{};
+    for (final bp in kStageBlueprints) {
+      elevs.add(bp.elev.join(','));
+      if (bp.stageInWorld < 10) {
+        final sig = bp.chunks.join('|');
+        expect(seqs.add(sig), isTrue, reason: 'L${bp.levelNum} duplicate blueprint sequence');
+        for (int i = 1; i < bp.chunks.length; i++) {
+          expect(bp.chunks[i] != bp.chunks[i - 1], isTrue, reason: 'L${bp.levelNum} adjacent duplicate chunk ${bp.chunks[i]}');
+        }
+      }
+    }
+    expect(seqs.length, 90);
+    expect(elevs.length, 100);
+
+    // Run every boss for ~10s (600 frames) to exercise ALL 3 distinct moves per biome boss!
+    TestWidgetsFlutterBinding.ensureInitialized();
+    final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    for (final ch in ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers']) {
+      messenger.setMockMethodCallHandler(MethodChannel(ch), (_) async => null);
+    }
+    final save = SaveData();
+    final game = HarisMarioGame(
+      save: save,
+      audio: AudioService(),
+      onHud: (_) {},
+      onClear: (_) {},
+      onGameOver: () {},
+    );
+    game.onGameResize(Vector2(844, 390));
+    for (int i = 0; i <= 9; i++) {
+      game.spriteMap['boss_$i.png'] = await game.images.load('boss_$i.png');
+    }
+    for (final s in ['sol_idle.png', 'sol_run.png', 'sol_jump.png', 'enemy_puff.png', 'enemy_beetle.png', 'enemy_bat.png']) {
+      game.spriteMap[s] = await game.images.load(s);
+    }
+    for (int w = 0; w < 10; w++) {
+      game.bgImages[w] = await game.images.load('bg_$w.jpg');
+      game.loadLevel((w + 1) * 10, newMode: GameMode.story);
+      for (int f = 0; f < 600; f++) {
+        game.inRight = (f % 160) < 80;
+        game.inLeft = !game.inRight;
+        if (f % 90 == 10) game.pressJump();
+        if (f % 150 == 40) game.pressBomb();
+        game.update(1 / 60);
+        if (f % 120 == 0) {
+          final rec = ui.PictureRecorder();
+          game.render(Canvas(rec, const Rect.fromLTWH(0, 0, 844, 390)));
+          rec.endRecording().dispose();
+        }
+      }
+    }
   });
 }
