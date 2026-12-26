@@ -11,6 +11,7 @@ class AudioService {
   final List<AudioPlayer> _sfxPool = List.generate(7, (_) => AudioPlayer());
   int _poolIdx = 0;
   bool _bgmPlaying = false;
+  String _currentTrack = 'bgm_adventure.wav';
   DateTime _lastCoinAt = DateTime.fromMillisecondsSinceEpoch(0);
 
   Future<void> init() async {
@@ -29,12 +30,19 @@ class AudioService {
     } catch (_) {}
   }
 
-  Future<void> startMusic() async {
-    if (!musicEnabled || _bgmPlaying) return;
+  Future<void> startMusic({String? track}) async {
+    final target = track ?? _currentTrack;
+    if (!musicEnabled) {
+      _currentTrack = target;
+      return;
+    }
+    if (_bgmPlaying && target == _currentTrack) return;
     try {
+      _currentTrack = target;
       _bgmPlaying = true;
+      await _bgmPlayer.stop();
       await _bgmPlayer.setVolume(musicVolume);
-      await _bgmPlayer.play(AssetSource('audio/bgm_adventure.wav'));
+      await _bgmPlayer.play(AssetSource('audio/$_currentTrack'));
     } catch (_) {
       _bgmPlaying = false;
     }

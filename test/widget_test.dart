@@ -280,7 +280,7 @@ void main() {
     expect(save.endlessBestKills, greaterThanOrEqualTo(0));
   });
 
-  test('v3.6.0 all 10 biome Bosses render crowns/halos and fire unique attack powers cleanly', () async {
+  test('v4.0.0 all 10 unique 3D biome Bosses load, render articulated legs, and survive Phase 1 + 2', () async {
     TestWidgetsFlutterBinding.ensureInitialized();
     final messenger = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     for (final ch in ['xyz.luan/audioplayers.global', 'xyz.luan/audioplayers']) {
@@ -296,15 +296,21 @@ void main() {
     );
     game.onGameResize(Vector2(844, 390));
     game.spriteMap['boss_titan.png'] = await game.images.load('boss_titan.png');
-    game.spriteMap['sol_idle.png'] = await game.images.load('sol_idle.png');
-    game.spriteMap['sol_run.png'] = await game.images.load('sol_run.png');
-    game.spriteMap['sol_jump.png'] = await game.images.load('sol_jump.png');
+    for (int i = 0; i <= 9; i++) {
+      game.spriteMap['boss_$i.png'] = await game.images.load('boss_$i.png');
+    }
+    for (final s in ['sol_idle.png', 'sol_run.png', 'sol_jump.png', 'enemy_puff.png', 'enemy_beetle.png', 'enemy_bat.png']) {
+      game.spriteMap[s] = await game.images.load(s);
+    }
 
     for (int w = 0; w < 10; w++) {
       final bossLvl = (w + 1) * 10;
+      final lvl = buildLevel(bossLvl);
+      expect(lvl.hazards.isNotEmpty, isTrue, reason: 'Boss L$bossLvl missing biome arena hazards');
+      expect(lvl.boss!.hp, greaterThanOrEqualTo(5), reason: 'Boss L$bossLvl HP too low');
       game.bgImages[w] = await game.images.load('bg_$w.jpg');
       game.loadLevel(bossLvl, newMode: GameMode.story);
-      // Run ~5 seconds so every boss telegraphs, attacks, spawns projectiles/bolts, and lands shockwaves!
+      // Run ~5 seconds so every boss telegraphs, attacks, fires unique volleys, and steps arena hazards!
       for (int f = 0; f < 300; f++) {
         game.update(1 / 60);
         if (f % 30 == 0) {
@@ -314,5 +320,31 @@ void main() {
         }
       }
     }
+  });
+
+  test('v4.0.0 all 100 individual stage blueprints feature escalating lengths, biome hazards, and valid bounds', () {
+    final seenHazards = <String>{};
+    for (int n = 1; n <= 100; n++) {
+      final lvl = buildLevel(n);
+      for (final hz in lvl.hazards) {
+        seenHazards.add(hz.kind);
+        expect(hz.c, inInclusiveRange(0, lvl.cols - 1), reason: 'L$n hazard ${hz.kind} col out of bounds');
+        expect(hz.r, inInclusiveRange(0, kLevelRows + 2), reason: 'L$n hazard ${hz.kind} row out of bounds');
+      }
+      for (final cp in lvl.extraCheckpoints) {
+        expect(cp.c, inInclusiveRange(0, lvl.cols - 1), reason: 'L$n extraCheckpoint col out of bounds');
+        expect(kSolidTiles.contains(lvl.grid[cp.r][cp.c]), isFalse, reason: 'L$n extraCheckpoint inside wall');
+      }
+    }
+    // Every single one of the 16 biome-unique hazard/element types must appear across the 100 levels!
+    const expectedKinds = {
+      'toadstool', 'quicksand', 'sand_geyser', 'dart_totem', 'stalactite',
+      'laser', 'icicle', 'frost_gust', 'updraft', 'thunder_cloud',
+      'pendulum', 'bubble_jet', 'saw', 'steam_vent', 'podoboo', 'astral_laser',
+    };
+    expect(seenHazards.containsAll(expectedKinds), isTrue, reason: 'Missing hazard kinds: ${expectedKinds.difference(seenHazards)}');
+    expect(buildLevel(1).cols, lessThan(buildLevel(55).cols), reason: 'W6-5 should be longer than W1-1');
+    expect(buildLevel(55).cols, lessThan(buildLevel(99).cols), reason: 'W10-9 should be longer than W6-5');
+    expect(buildLevel(99).extraCheckpoints.isNotEmpty, isTrue, reason: 'Long W10-9 stage should include a 2nd checkpoint');
   });
 }

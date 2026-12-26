@@ -1,16 +1,40 @@
-# Hari's Mario (v3.6.0)
+# Hari's Mario (v4.0.0)
 
 **Developer: HRISHIKESH**
 
-A production-level **2.5D platformer for Android**, built natively with **Flutter 3.50 + Flame 1.38 + Dart + Gradle** — featuring **5 completely unique 3D UI screen backdrops** (Loading, Welcome, Main Menu, Pause & Menus — zero biome reuse!), **10 unique biome Final Bosses with distinct crowns/halos/wings & signature attack powers**, **10 biome-signature Super Mario level architectures**, **escalating level lengths & 6+ brand-new biome obstacles**, **true non-stop Endless Sky Run (Score, Kills, Best Records & seamless shifting waves)**, **working abilities & articulated running leg animations for ALL 8 original 3D heroes**, **10/10 unique 3D biome panoramas**, and **real 44.1 kHz WAV audio**.
+A full-fledged **2.5D platformer for Android (~85 MB)**, built natively with **Flutter 3.50 + Flame 1.38 + Dart + Gradle** — featuring **10 completely unique 3D Biome Final Bosses (2-phase enraged battles!)**, **16 interactive biome-unique obstacles & elements**, **100 individually authored stage blueprints** with escalating lengths & double checkpoints, **5 rich stereo 44.1 kHz biome soundtracks**, **full articulated hero, villain (`puff`, `beetle`, 3-part flapping `bat`) & boss animations** (zero stickers!), **5 dedicated 3D UI screen backdrops**, **8 original 3D heroes with working abilities**, and **10/10 unique 3D biome panoramas**.
 
 ## Download Android APK
 
-**[Download Hari's Mario v3.6.0 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
+**[Download Hari's Mario v4.0.0 APK (SolaraHop.apk · Android 7.0–16 · Offline)](https://github.com/Hrishikeshjadav/solara-hop/raw/main/SolaraHop.apk)**
 
 - Or open the file page on GitHub: [SolaraHop.apk on GitHub](https://github.com/Hrishikeshjadav/solara-hop/blob/main/SolaraHop.apk)
 - Native ABIs included: `arm64-v8a`, `armeabi-v7a`, `x86_64`
 - **Install tip:** Tap the downloaded `SolaraHop.apk` on Android and allow *Install unknown apps* once for your browser or Files app. Works **100% offline**.
+
+## What's New in v4.0.0
+- **10 Brand-New, Unique, Full-3D Biome Final Bosses (`boss_0.png`–`boss_9.png`) + 2-Phase Enraged Battles!**
+  - Every biome boss now has its own **bespoke 3D sculpted character**, **articulated heavy stomping legs**, **telegraph crouch wind-up**, **active biome arena hazards**, and **harder escalating HP (5 → 11) & speed**!
+  - At **50% HP**, every boss erupts into **PHASE 2: ENRAGED!** — glowing red/gold rage aura, `+35%` speed, shorter attack cooldowns, **double projectile volleys**, and bonus ground shockwaves/Sky Bolts!
+- **16 Brand-New Interactive Biome Elements & Obstacles:**
+  - **W1 Meadow:** Bouncy giant **Toadstools**
+  - **W2 Amber Canyon:** **Quicksand Pools**, timed **Sand Geysers**, & firing **Dart Totems**
+  - **W3 Crystal Grotto:** Falling **Stalactites** & timed **Crystal Lasers**
+  - **W4 Frost Peak:** Falling **Icicles** & sweeping **Frost Gusts** (Frost Cub resists wind!)
+  - **W5 Cloud Citadel:** Rising **Wind Updrafts** & **Thunder Clouds** (lightning strikes!)
+  - **W6 Mossy Ruins:** Swinging **Temple Pendulum Blades**
+  - **W7 Coral Atoll:** Playful launching **Bubble Jets**
+  - **W8 Clockwork Foundry:** Track-mounted spinning **Buzzsaws** & **Steam Vents**
+  - **W9 Magma Forge:** Classic Mario leaping **Lava Podoboos**
+  - **W10 Astral Summit:** **Astral Cosmic Lasers** + **Updrafts**
+- **100 Individually Authored Stage Blueprints (`lib/level_blueprints.dart`):**
+  - Every single level from `W1-1` to `W10-9` is now **individually designed** with escalating length (`9 chunks` in W1-1 → `15 massive chunks` in W10-9!), custom elevation profiles, scaling hazard density, and **2 checkpoints** on long late-game stages!
+- **Real Articulated Multi-Part Animations — ZERO Stickers!**
+  - **All 6 bipedal non-Hari heroes** (`Blaze Fox`, `Terra Frog`, `Volt Cat`, `Frost Cub`, `Ember Dragon`, `Nova Paladin`): bolder alternating leg strides (`±0.64 rad`), jump rise tuck / apex spread / fall brace, skid lean-back, forward sprint lean, and **Solar Bomb throw recoil lunge**! Plus lively figure-8 hover sway for `Luma`!
+  - **All 3 villain crews**: waddling `Puff` legs + cap bounce, rapid scuttling `Beetle` legs, and **true 3-part independently flapping `Bat` wings**!
+  - **All 10 bespoke 3D Bosses**: alternating heavy stomping legs synced to boss movement speed!
+- **5 Rich Stereo 44.1 kHz Multi-Instrument Biome Soundtracks** (`bgm_meadow.wav`, `bgm_canyon.wav`, `bgm_crystal.wav`, `bgm_sky.wav`, `bgm_castle.wav` — ~25 MB real audio dynamically switching per biome!).
+- **Core Mario Physics Kept 100% Unchanged** (exact same feel you loved!).
 
 ## What's New in v3.6.0
 - **5 Completely Unique 3D Non-Biome Screen Backdrops** (no screen ever reuses `bg_0..bg_9`!):

@@ -127,10 +127,10 @@ class _MovingPlat {
 
 class _BossState {
   double x, y, vx, vy = 0, minX, maxX, speed, jumpCd, jumpTimer, telegraph = 0, hurtTimer = 0;
-  double powerTimer = 2.1, chargeTimer = 0;
+  double powerTimer = 2.1, chargeTimer = 0, stompPhase = 0;
   double w = 96, h = 112, sx = 1, sy = 1, phase = 0;
   int hp, maxHp;
-  bool grounded = true, alive = true;
+  bool grounded = true, alive = true, phase2 = false;
   _BossState(this.x, this.y, this.hp, this.speed, this.minX, this.maxX, this.jumpCd)
       : maxHp = hp,
         vx = -speed,
@@ -154,6 +154,30 @@ class _Firebar {
   double cx, cy, speed, phase;
   int orbs;
   _Firebar(this.cx, this.cy, this.orbs, this.speed, this.phase);
+}
+
+class _HazardState {
+  final BiomeHazardSpec spec;
+  double timer;
+  double curY;
+  double fallVy = 0;
+  double bounceAnim = 0;
+  // stalactite/icicle state: 0=hanging, 1=shaking, 2=falling, 3=respawning
+  int state = 0;
+  double stateTimer = 0;
+  double fireCd = 0;
+  double xPos = 0;
+  double dir = 1;
+  _HazardState(this.spec)
+      : timer = spec.phase,
+        curY = spec.r * kTile,
+        xPos = spec.c * kTile + kTile / 2,
+        fireCd = max(0.8, spec.param * 0.6) + (spec.phase % 1.0);
+}
+
+class _DartProj {
+  double x, y, vx, life;
+  _DartProj(this.x, this.y, this.vx) : life = 4.2;
 }
 
 class _Particle {
@@ -240,6 +264,7 @@ class HarisMarioGame extends FlameGame {
   bool _skidding = false;
   double _respX = 0, _respY = 0;
   bool _cpLit = false;
+  final Set<int> _extraCpLit = {};
 
   // New v3.0 Hero Skills: Shield, Solar Bombs, & Chest-Unlocked Accelerator Boots!
   bool _shield = false;
@@ -247,6 +272,7 @@ class HarisMarioGame extends FlameGame {
   int _maxBombs = 6;
   double _bombRegen = 0;
   double _bombCd = 0;
+  double _bombThrowAnim = 0;
   double _accelTime = 0; // Active seconds of Accelerator Boots skill!
   double _boostRamp = 0; // 0..1 smooth cubic ease-in for Accelerator sprint
 
@@ -272,6 +298,8 @@ class HarisMarioGame extends FlameGame {
   final List<_Enemy> _enemies = [];
   final List<_MovingPlat> _lifts = [];
   final List<_Firebar> _firebars = [];
+  final List<_HazardState> _hazards = [];
+  final List<_DartProj> _darts = [];
   final List<_BossProj> _bossProjs = [];
   final List<_BossBolt> _bossBolts = [];
   _MovingPlat? _ridingLift;
@@ -311,6 +339,11 @@ class HarisMarioGame extends FlameGame {
         spriteMap['enemy_beetle.png'] = await images.load('enemy_beetle.png');
         spriteMap['enemy_bat.png'] = await images.load('enemy_bat.png');
         spriteMap['boss_titan.png'] = await images.load('boss_titan.png');
+      }),
+      ('Loading 10 unique 3D Biome Bosses...', () async {
+        for (int i = 0; i <= 9; i++) {
+          spriteMap['boss_$i.png'] = await images.load('boss_$i.png');
+        }
       }),
       ('Loading golden blocks & chests...', () async {
         spriteMap['tile_question.png'] = await images.load('tile_question.png');
@@ -373,6 +406,14 @@ class HarisMarioGame extends FlameGame {
     if (save.screenShake) _shake = max(_shake, amount);
   }
 
+  String _bgmForWorld(int wi) => switch (wi) {
+        0 => 'bgm_meadow.wav',
+        1 || 5 => 'bgm_canyon.wav',
+        2 || 3 => 'bgm_crystal.wav',
+        4 || 6 => 'bgm_sky.wav',
+        _ => 'bgm_castle.wav',
+      };
+
   void loadLevel(int num, {bool demo = false, GameMode newMode = GameMode.story, int wave = 1, bool preserveEndlessRun = false}) {
     clearInputs();
     mode = newMode;
@@ -400,16 +441,19 @@ class HarisMarioGame extends FlameGame {
     _skidding = false;
     _ridingLift = null;
     _cpLit = false;
+    _extraCpLit.clear();
     _bossDefeated = false;
     _crumbles.clear();
     _bumps.clear();
     _parts.clear();
     _popCoins.clear();
     _bombsLive.clear();
+    _darts.clear();
     _bossProjs.clear();
     _bossBolts.clear();
     _pops.clear();
     _ghosts.clear();
+    _bombThrowAnim = 0;
 
     final hero = activeHero;
     _maxBombs = max(6, hero.startBombs + 2);
@@ -496,16 +540,20 @@ class HarisMarioGame extends FlameGame {
             f.phase,
           )));
 
+    _hazards
+      ..clear()
+      ..addAll(level.hazards.map((hz) => _HazardState(hz)));
+
     if (level.boss != null) {
       final b = level.boss!;
       _boss = _BossState(
         b.c * kTile,
         (b.r + 1) * kTile,
-        b.hp + (save.difficulty == 2 ? 1 : 0),
-        (58.0 + level.worldIdx * 2.8) * (save.difficulty == 0 ? 0.88 : 1.0),
+        b.hp + (save.difficulty == 2 ? 2 : (save.difficulty == 0 ? -1 : 0)).clamp(-1, 2),
+        b.speed * (save.difficulty == 0 ? 0.88 : (save.difficulty == 2 ? 1.12 : 1.0)),
         b.minCol * kTile + 52,
         b.maxCol * kTile - 52,
-        max(2.5, 3.8 - level.worldIdx * 0.1),
+        max(1.35, b.jumpCooldown * (save.difficulty == 2 ? 0.86 : 1.0)),
       );
     } else {
       _boss = null;
@@ -534,7 +582,7 @@ class HarisMarioGame extends FlameGame {
         _score = 0;
         _runKills = 0;
       }
-      audio.startMusic();
+      audio.startMusic(track: _bgmForWorld(level.worldIdx));
       _emitHud();
     }
   }
@@ -543,7 +591,7 @@ class HarisMarioGame extends FlameGame {
     if (isDemo) return;
     clearInputs();
     isPlaying = true;
-    audio.startMusic();
+    audio.startMusic(track: _bgmForWorld(level.worldIdx));
   }
 
   void pauseGame() {
@@ -606,6 +654,7 @@ class HarisMarioGame extends FlameGame {
     if (_bombs <= 0 || _bombCd > 0) return;
     _bombs--;
     _bombCd = 0.35;
+    _bombThrowAnim = 0.24;
     save.bombsThrown++;
     final turbo = _dashTimer > 0 || _boostRamp > 0.45;
     final vx = _facing * (turbo ? 385.0 : 255.0) + _pvx * 0.35;
@@ -713,6 +762,16 @@ class HarisMarioGame extends FlameGame {
     _haptic('heavy');
     _burst(b.x, b.y - b.h / 2, const Color(0xFFFBBF24), 22, spd: 280, grav: 240);
     _bumpCombo(250 * dmg, b.x, b.y - b.h - 24, b.hp <= 0 ? 'TITAN KO!' : 'SMASH!');
+    if (b.hp > 0 && !b.phase2 && b.hp <= b.maxHp / 2) {
+      b.phase2 = true;
+      b.speed *= 1.35;
+      b.jumpCd = max(1.05, b.jumpCd * 0.72);
+      b.jumpTimer = min(b.jumpTimer, 0.9);
+      _flash = max(_flash, 0.32);
+      _addShake(11);
+      _burst(b.x, b.y - b.h / 2, const Color(0xFFEF4444), 28, spd: 320, grav: 160);
+      _pops.add(_Popup(b.x, b.y - 134, 'PHASE 2: ENRAGED!', const Color(0xFFFF6B6B), scale: 1.32));
+    }
     if (b.hp <= 0) {
       b.alive = false;
       _bossDefeated = true;
@@ -779,6 +838,7 @@ class HarisMarioGame extends FlameGame {
     _flash = max(0, _flash - cdt * 2.4);
     _lumaJoy = max(0, _lumaJoy - cdt);
     _bombCd = max(0, _bombCd - cdt);
+    _bombThrowAnim = max(0, _bombThrowAnim - cdt);
     if (_accelTime > 0) _accelTime = max(0, _accelTime - cdt);
     if (_comboTimer > 0) {
       _comboTimer -= cdt;
@@ -1377,7 +1437,7 @@ class HarisMarioGame extends FlameGame {
       }
     }
 
-    // Checkpoint
+    // Checkpoint(s) — long stages feature 2 checkpoints!
     if (level.checkpoint != null && !_cpLit) {
       final cx = level.checkpoint!.c * kTile + kTile / 2;
       final cy = (level.checkpoint!.r + 1) * kTile;
@@ -1387,6 +1447,19 @@ class HarisMarioGame extends FlameGame {
         _haptic('medium');
         _burst(cx, cy - 48, const Color(0xFF5EEAD4), 14);
         _pops.add(_Popup(cx, cy - 80, 'CHECKPOINT!', const Color(0xFF5EEAD4), scale: 1.2));
+      }
+    }
+    for (int i = 0; i < level.extraCheckpoints.length; i++) {
+      if (_extraCpLit.contains(i)) continue;
+      final ep = level.extraCheckpoints[i];
+      final cx = ep.c * kTile + kTile / 2;
+      final cy = (ep.r + 1) * kTile;
+      if ((_px - cx).abs() < 42 && (_py - cy).abs() < 80) {
+        _extraCpLit.add(i); _respX = cx; _respY = cy - 12;
+        audio.playSfx('star', volume: 0.52);
+        _haptic('medium');
+        _burst(cx, cy - 48, const Color(0xFF5EEAD4), 14);
+        _pops.add(_Popup(cx, cy - 80, 'CHECKPOINT 2!', const Color(0xFF5EEAD4), scale: 1.2));
       }
     }
 
@@ -1470,17 +1543,19 @@ class HarisMarioGame extends FlameGame {
       }
     }
 
-    // 10 Unique Biome Boss Titans & Signature Attack Powers!
+    // 10 Unique Biome Boss Titans — True 2-Phase Enraged Battles & Signature Attack Powers!
     if (_boss != null && _boss!.alive) {
       final b = _boss!;
       final wi = level.worldIdx;
-      b.phase += dt * 2.9;
+      final p2 = b.phase2;
+      b.phase += dt * (p2 ? 3.9 : 2.9);
+      b.stompPhase += dt * (b.vx.abs() * (p2 ? 0.095 : 0.078)).clamp(2.2, 11.5);
       b.hurtTimer = max(0, b.hurtTimer - dt);
       b.sx += (1 - b.sx) * min(1, dt * 10);
       b.sy += (1 - b.sy) * min(1, dt * 10);
       if (b.chargeTimer > 0) {
         b.chargeTimer -= dt;
-        if (save.highParticles && _rng.nextDouble() < 0.45) _dust(b.x, b.y, 1);
+        if (save.highParticles && _rng.nextDouble() < 0.55) _dust(b.x, b.y, 1);
       }
 
       if (b.telegraph > 0) {
@@ -1488,48 +1563,78 @@ class HarisMarioGame extends FlameGame {
         if (b.telegraph <= 0) {
           final aimDir = _px < b.x ? -1.0 : 1.0;
           if (wi == 1) {
-            // W2 Canyon Titan: fast horizontal Dune Charge!
-            b.vx = aimDir * (b.speed * 3.1);
-            b.chargeTimer = 0.72;
-            b.sx = 1.22; b.sy = 0.84;
-            _pops.add(_Popup(b.x, b.y - 128, 'DUNE CHARGE!', const Color(0xFFFBBF24), scale: 1.0));
+            // W2 Canyon Titan: fast horizontal Dune Charge (+ Phase 2 sand shards!)
+            b.vx = aimDir * (b.speed * (p2 ? 3.35 : 2.95));
+            b.chargeTimer = p2 ? 0.85 : 0.72;
+            b.sx = 1.24; b.sy = 0.82;
+            if (p2) {
+              _bossProjs.add(_BossProj('shard', b.x, b.y - 36, -240, -140, 12, 2.8, const Color(0xFFFBBF24), bounce: true));
+              _bossProjs.add(_BossProj('shard', b.x, b.y - 36, 240, -140, 12, 2.8, const Color(0xFFF59E0B), bounce: true));
+            }
+            _pops.add(_Popup(b.x, b.y - 128, p2 ? 'SAND RAGE!' : 'DUNE CHARGE!', const Color(0xFFFBBF24), scale: 1.05));
           } else {
-            b.vy = wi == 3 || wi == 5 ? -590 : -520;
+            b.vy = wi == 3 || wi == 5 ? (p2 ? -640 : -590) : (p2 ? -565 : -520);
             b.grounded = false;
-            b.vx = aimDir * b.speed * (wi == 9 ? 1.85 : 1.35);
-            b.sx = 0.86; b.sy = 1.16;
+            b.vx = aimDir * b.speed * (wi == 9 ? 1.85 : (p2 ? 1.55 : 1.35));
+            b.sx = 0.84; b.sy = 1.18;
           }
           if (wi == 2) {
-            // W3 Crystal Warden: twin horizontal Prism Shards!
-            _bossProjs.add(_BossProj('shard', b.x, b.y - 46, -210, 0, 12, 3.2, const Color(0xFF22D3EE)));
-            _bossProjs.add(_BossProj('shard', b.x, b.y - 46, 210, 0, 12, 3.2, const Color(0xFF22D3EE)));
+            // W3 Crystal Warden: twin horizontal Prism Shards (Phase 2: 4-way volley!)
+            _bossProjs.add(_BossProj('shard', b.x, b.y - 46, -230, 0, 12, 3.2, const Color(0xFF22D3EE)));
+            _bossProjs.add(_BossProj('shard', b.x, b.y - 46, 230, 0, 12, 3.2, const Color(0xFF22D3EE)));
+            if (p2) {
+              _bossProjs.add(_BossProj('shard', b.x, b.y - 76, -210, -70, 11, 3.2, const Color(0xFFA5F3FC)));
+              _bossProjs.add(_BossProj('shard', b.x, b.y - 76, 210, -70, 11, 3.2, const Color(0xFFA5F3FC)));
+            }
           } else if (wi == 4) {
-            // W5 Storm Colossus: telegraphed Sky Bolt lightning strike!
+            // W5 Storm Colossus: telegraphed Sky Bolt(s)!
             _bossBolts.add(_BossBolt(_px.clamp(3 * kTile, (level.cols - 3) * kTile)));
-            _pops.add(_Popup(b.x, b.y - 128, 'SKY BOLT!', const Color(0xFFFDE047), scale: 1.0));
+            if (p2) {
+              _bossBolts.add(_BossBolt((_px + aimDir * 150).clamp(3 * kTile, (level.cols - 3) * kTile)));
+            }
+            _pops.add(_Popup(b.x, b.y - 128, p2 ? 'STORM BARRAGE!' : 'SKY BOLT!', const Color(0xFFFDE047), scale: 1.05));
           } else if (wi == 6) {
-            // W7 Tide Crusher: 2 bouncing coral Bubble Volley orbs!
-            _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, aimDir * 170, -290, 14, 3.6, const Color(0xFFFDA4AF), bounce: true));
-            _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, aimDir * 245, -360, 14, 3.6, const Color(0xFF2DD4BF), bounce: true));
+            // W7 Tide Crusher: bouncing coral Bubble Volley orbs (Phase 2: 4 orbs!)
+            _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, aimDir * 175, -290, 14, 3.8, const Color(0xFFFDA4AF), bounce: true));
+            _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, aimDir * 250, -360, 14, 3.8, const Color(0xFF2DD4BF), bounce: true));
+            if (p2) {
+              _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, -aimDir * 175, -310, 13, 3.8, const Color(0xFFF43F5E), bounce: true));
+              _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, -aimDir * 250, -360, 13, 3.8, const Color(0xFF22D3EE), bounce: true));
+            }
           } else if (wi == 7) {
-            // W8 Clockwork Rex: rolling brass Cogwheel!
-            _bossProjs.add(_BossProj('gear', b.x, 12 * kTile - 18, aimDir * 225, 0, 16, 4.0, const Color(0xFFF59E0B)));
+            // W8 Clockwork Rex: rolling brass Cogwheels (Phase 2: twin opposite!)
+            _bossProjs.add(_BossProj('gear', b.x, 12 * kTile - 18, aimDir * (p2 ? 265 : 225), 0, 16, 4.2, const Color(0xFFF59E0B)));
+            if (p2) {
+              _bossProjs.add(_BossProj('gear', b.x, 12 * kTile - 18, -aimDir * 245, 0, 16, 4.2, const Color(0xFFFB923C)));
+            }
           } else if (wi == 8) {
-            // W9 Inferno Lord: 2 bouncing Magma Fireballs!
-            _bossProjs.add(_BossProj('magma', b.x, b.y - 64, aimDir * 190, -320, 13, 3.8, const Color(0xFFFB7185), bounce: true));
-            _bossProjs.add(_BossProj('magma', b.x, b.y - 64, -aimDir * 150, -300, 13, 3.8, const Color(0xFFF97316), bounce: true));
+            // W9 Inferno Lord: bouncing Magma Fireballs (Phase 2: 4-orb eruption!)
+            _bossProjs.add(_BossProj('magma', b.x, b.y - 64, aimDir * 200, -325, 13, 3.8, const Color(0xFFFB7185), bounce: true));
+            _bossProjs.add(_BossProj('magma', b.x, b.y - 64, -aimDir * 165, -305, 13, 3.8, const Color(0xFFF97316), bounce: true));
+            if (p2) {
+              _bossProjs.add(_BossProj('magma', b.x, b.y - 72, aimDir * 290, -380, 12, 3.8, const Color(0xFFFEF08A), bounce: true));
+              _bossProjs.add(_BossProj('magma', b.x, b.y - 72, -aimDir * 260, -370, 12, 3.8, const Color(0xFFEF4444), bounce: true));
+            }
           } else if (wi == 9) {
-            // W10 Eclipse Sovereign: starlight Nova spread!
-            _bossProjs.add(_BossProj('nova', b.x, b.y - 54, -225, -40, 13, 3.2, const Color(0xFFFEF08A)));
-            _bossProjs.add(_BossProj('nova', b.x, b.y - 54, 225, -40, 13, 3.2, const Color(0xFFC084FC)));
+            // W10 Eclipse Sovereign: starlight Nova spread + Sky Bolt(s)!
+            _bossProjs.add(_BossProj('nova', b.x, b.y - 54, -245, -40, 13, 3.4, const Color(0xFFFEF08A)));
+            _bossProjs.add(_BossProj('nova', b.x, b.y - 54, 245, -40, 13, 3.4, const Color(0xFFC084FC)));
             _bossBolts.add(_BossBolt(_px.clamp(3 * kTile, (level.cols - 3) * kTile)));
+            if (p2) {
+              _bossProjs.add(_BossProj('nova', b.x, b.y - 84, -210, -140, 12, 3.4, const Color(0xFF38BDF8)));
+              _bossProjs.add(_BossProj('nova', b.x, b.y - 84, 210, -140, 12, 3.4, const Color(0xFFF472B6)));
+              _bossBolts.add(_BossBolt((_px - aimDir * 160).clamp(3 * kTile, (level.cols - 3) * kTile)));
+            }
+          } else if (p2) {
+            // Phase 2 bonus aerial shock orbs for Grove/Yeti/Ruin
+            _bossProjs.add(_BossProj('bubble', b.x, b.y - 60, aimDir * 210, -290, 12, 3.2, theme.accent, bounce: true));
           }
         }
       } else {
         b.jumpTimer -= dt;
         if (b.grounded && b.jumpTimer <= 0) {
-          b.telegraph = 0.72;
-          b.jumpTimer = max(1.8, b.jumpCd - (b.hp <= 2 ? 0.45 : 0.0));
+          b.telegraph = p2 ? 0.56 : 0.72;
+          b.jumpTimer = max(1.05, b.jumpCd - (p2 ? 0.25 : 0.0));
           b.vx *= 0.2;
         }
       }
@@ -1540,14 +1645,15 @@ class HarisMarioGame extends FlameGame {
       const floorY = 12 * kTile;
       if (b.y >= floorY) {
         if (!b.grounded) {
-          _addShake(wi == 5 || wi == 8 ? 8 : 6);
-          _dust(b.x, b.y, 6);
-          // Landing ground shockwaves for W1 Grove, W4 Yeti, W6 Ruin, and W10 Eclipse!
-          if (wi == 0 || wi == 3 || wi == 5 || wi == 9) {
-            final spd = wi == 5 ? 235.0 : (wi == 3 ? 210.0 : 185.0);
-            final col = wi == 3 ? const Color(0xFF7DD3FC) : (wi == 9 ? const Color(0xFFFDE047) : const Color(0xFF4ADE80));
-            _bossProjs.add(_BossProj('wave', b.x - 24, floorY - 14, -spd, 0, 14, 2.8, col));
-            _bossProjs.add(_BossProj('wave', b.x + 24, floorY - 14, spd, 0, 14, 2.8, col));
+          b.sx = 1.24; b.sy = 0.78;
+          _addShake(wi == 5 || wi == 8 || p2 ? 9 : 6);
+          _dust(b.x, b.y, 7);
+          // Landing ground shockwaves for W1 Grove, W4 Yeti, W6 Ruin, W10 Eclipse (and ALL bosses in Phase 2!)
+          if (wi == 0 || wi == 3 || wi == 5 || wi == 9 || p2) {
+            final spd = (wi == 5 ? 245.0 : (wi == 3 ? 220.0 : 195.0)) * (p2 ? 1.22 : 1.0);
+            final col = wi == 3 ? const Color(0xFF7DD3FC) : (wi == 9 ? const Color(0xFFFDE047) : (p2 ? const Color(0xFFFB7185) : const Color(0xFF4ADE80)));
+            _bossProjs.add(_BossProj('wave', b.x - 24, floorY - 14, -spd, 0, 14, 2.9, col));
+            _bossProjs.add(_BossProj('wave', b.x + 24, floorY - 14, spd, 0, 14, 2.9, col));
           }
         }
         b.y = floorY; b.vy = 0; b.grounded = true;
@@ -1623,6 +1729,239 @@ class HarisMarioGame extends FlameGame {
             return;
           }
         }
+      }
+    }
+
+    // 16 Biome-Unique Interactive Elements & Obstacles!
+    final pxMidY = _py - _ph / 2;
+    for (final hz in _hazards) {
+      final sp = hz.spec;
+      hz.timer += dt;
+      if (hz.bounceAnim > 0) hz.bounceAnim = max(0, hz.bounceAnim - dt * 5.0);
+      final baseX = sp.c * kTile;
+      final baseY = (sp.r + 1) * kTile;
+      final cx = baseX + kTile / 2;
+      if ((cx - _px).abs() > 780 && sp.kind != 'saw' && sp.kind != 'dart_totem') continue;
+
+      switch (sp.kind) {
+        case 'toadstool':
+          final left = baseX - 6;
+          final right = baseX + sp.w * kTile + 6;
+          final capTop = baseY - 34;
+          if (!_dead && _pvy >= -20 && _px > left && _px < right && _py >= capTop && _py <= baseY + 6) {
+            final frogBoost = hero.id == 'terrafrog' ? 90.0 : 0.0;
+            _pvy = -(820.0 + frogBoost);
+            _py = capTop;
+            _grounded = false;
+            _slamming = false;
+            _jumpsLeft = 1;
+            _sqX = 0.78;
+            _sqY = 1.28;
+            hz.bounceAnim = 1.0;
+            audio.playSfx('spring', volume: 0.6);
+            _haptic('medium');
+            _burst(_px, capTop, const Color(0xFFFB7185), 10, spd: 180, grav: 120);
+            _bumpCombo(40, _px, capTop - 36, 'BOUNCE!');
+          }
+          break;
+
+        case 'quicksand':
+          final topY = sp.r * kTile;
+          final right = baseX + sp.w * kTile;
+          if (!_dead && _px > baseX && _px < right && _py >= topY - 4 && _py <= topY + sp.h * kTile + 8) {
+            _pvx *= (1.0 - min(0.55, dt * 4.5));
+            if (_pvy >= 0) _pvy = min(_pvy, 45.0);
+          }
+          break;
+
+        case 'sand_geyser':
+        case 'steam_vent':
+          final period = max(1.6, sp.param);
+          final cyc = hz.timer % period;
+          final erupting = cyc >= period * 0.48 && cyc < period * 0.80;
+          if (erupting && _invuln <= 0 && !_dead) {
+            final jetH = sp.h * kTile;
+            if ((_px - cx).abs() < 22 && _py > baseY - jetH && _py - _ph < baseY) {
+              _killPlayer();
+              return;
+            }
+          }
+          break;
+
+        case 'bubble_jet':
+          final period = max(1.6, sp.param);
+          final cyc = hz.timer % period;
+          final erupting = cyc >= period * 0.30 && cyc < period * 0.82;
+          if (erupting && !_dead) {
+            final jetH = sp.h * kTile;
+            if ((_px - cx).abs() < 30 && _py > baseY - jetH && _py - _ph < baseY) {
+              _pvy = min(_pvy, -560.0);
+              _grounded = false;
+              _slamming = false;
+              _jumpsLeft = 1;
+              if (save.highParticles && _rng.nextDouble() < 0.35) {
+                _parts.add(_Particle(cx + (_rng.nextDouble() - 0.5) * 24, _py, 0, -90, 3.2, 0.25, -40, const Color(0xCC7DD3FC)));
+              }
+            }
+          }
+          break;
+
+        case 'stalactite':
+        case 'icicle':
+          final startY = sp.r * kTile;
+          if (hz.state == 0) {
+            if ((_px - cx).abs() < 145 && _py > startY) {
+              hz.state = 1;
+              hz.stateTimer = 0.42;
+            }
+          } else if (hz.state == 1) {
+            hz.stateTimer -= dt;
+            if (hz.stateTimer <= 0) {
+              hz.state = 2;
+              hz.fallVy = 90;
+            }
+          } else if (hz.state == 2) {
+            hz.fallVy = min(690, hz.fallVy + 1350 * dt);
+            hz.curY += hz.fallVy * dt;
+            final tipY = hz.curY + sp.h * kTile;
+            final tipR = (tipY / kTile).floor();
+            final tipC = (cx / kTile).floor();
+            if (_invuln <= 0 && !_dead && (_px - cx).abs() < 24 && tipY > _py - _ph + 6 && hz.curY < _py - 6) {
+              _killPlayer();
+              return;
+            }
+            if (_isSolid(tipC, tipR) || tipY > kLevelRows * kTile) {
+              _burst(cx, tipY - 8, sp.kind == 'icicle' ? const Color(0xFFBAE6FD) : const Color(0xFFA8A29E), 10, spd: 210);
+              _addShake(3.2);
+              hz.state = 3;
+              hz.stateTimer = 4.2;
+            }
+          } else {
+            hz.stateTimer -= dt;
+            if (hz.stateTimer <= 0) {
+              hz.state = 0;
+              hz.curY = startY;
+              hz.fallVy = 0;
+            }
+          }
+          break;
+
+        case 'laser':
+        case 'astral_laser':
+          final period = max(1.8, sp.param);
+          final cyc = hz.timer % period;
+          final active = cyc >= period * 0.56 && cyc < period * 0.86;
+          if (active && _invuln <= 0 && !_dead) {
+            final topY = sp.r * kTile;
+            final botY = (sp.r + sp.h) * kTile;
+            if ((_px - cx).abs() < 16 && _py > topY && _py - _ph < botY) {
+              _killPlayer();
+              return;
+            }
+          }
+          break;
+
+        case 'frost_gust':
+          final topY = sp.r * kTile;
+          final botY = topY + sp.h * kTile;
+          final right = baseX + sp.w * kTile;
+          if (!_dead && _px > baseX && _px < right && _py > topY && _py - _ph < botY) {
+            final windMul = hero.id == 'frostcub' ? 0.35 : 1.0;
+            _px = (_px + sp.param * windMul * dt).clamp(_pw / 2, level.cols * kTile - _pw / 2);
+          }
+          break;
+
+        case 'updraft':
+          final topY = sp.r * kTile;
+          final botY = topY + sp.h * kTile;
+          final right = baseX + sp.w * kTile;
+          if (!_dead && _px > baseX && _px < right && _py > topY && _py - _ph < botY) {
+            _pvy = max(-420.0, _pvy - 1850.0 * dt);
+            _grounded = false;
+            _slamming = false;
+          }
+          break;
+
+        case 'thunder_cloud':
+          final period = max(1.9, sp.param);
+          final cyc = hz.timer % period;
+          final active = cyc >= period * 0.62 && cyc < period * 0.82;
+          if (active && _invuln <= 0 && !_dead) {
+            final topY = sp.r * kTile + 18;
+            if ((_px - cx).abs() < 18 && _py > topY && _py - _ph < 13 * kTile) {
+              _killPlayer();
+              return;
+            }
+          }
+          break;
+
+        case 'pendulum':
+          final pivX = cx;
+          final pivY = sp.r * kTile + 8;
+          final len = sp.w * kTile;
+          final ang = sin(hz.timer * sp.param + sp.phase) * 0.90;
+          final bx = pivX + sin(ang) * len;
+          final by = pivY + cos(ang) * len;
+          if (_invuln <= 0 && !_dead && hypot(_px - bx, pxMidY - by) < 28) {
+            _killPlayer();
+            return;
+          }
+          break;
+
+        case 'dart_totem':
+          hz.fireCd -= dt;
+          if (hz.fireCd <= 0 && (cx - _px).abs() < 680) {
+            hz.fireCd = max(1.3, sp.param);
+            final dir = _px <= cx ? -1.0 : 1.0;
+            _darts.add(_DartProj(cx + dir * 20, baseY - 26, dir * 255));
+          }
+          break;
+
+        case 'saw':
+          final minX = baseX + 20;
+          final maxX = baseX + sp.w * kTile - 20;
+          final norm = (sin(hz.timer * sp.param + sp.phase) * 0.5 + 0.5);
+          hz.xPos = minX + (maxX - minX) * norm;
+          final sy = sp.r * kTile + kTile * 0.55;
+          if (_invuln <= 0 && !_dead && hypot(_px - hz.xPos, pxMidY - sy) < 30) {
+            _killPlayer();
+            return;
+          }
+          break;
+
+        case 'podoboo':
+          final period = max(1.6, sp.param);
+          final cyc = hz.timer % period;
+          final leapDur = period * 0.62;
+          if (cyc < leapDur) {
+            final t = cyc / leapDur; // 0..1 parabolic arc!
+            hz.curY = baseY - (4.0 * t * (1.0 - t)) * (sp.h * kTile);
+            if (_invuln <= 0 && !_dead && hypot(_px - cx, pxMidY - hz.curY) < 24) {
+              _killPlayer();
+              return;
+            }
+          } else {
+            hz.curY = baseY + 40;
+          }
+          break;
+      }
+    }
+
+    // Update & collide Totem Dart Projectiles!
+    for (int i = _darts.length - 1; i >= 0; i--) {
+      final d = _darts[i];
+      d.life -= dt;
+      d.x += d.vx * dt;
+      final dc = (d.x / kTile).floor();
+      final dr = (d.y / kTile).floor();
+      if (d.life <= 0 || _isSolid(dc, dr)) {
+        _darts.removeAt(i);
+        continue;
+      }
+      if (_invuln <= 0 && !_dead && (_px - d.x).abs() < 20 && (pxMidY - d.y).abs() < 20) {
+        _darts.removeAt(i);
+        _killPlayer();
+        return;
       }
     }
   }
@@ -1795,10 +2134,12 @@ class HarisMarioGame extends FlameGame {
     _drawGoalAndCheckpoint(canvas);
     _drawChests(canvas);
     _drawCoinsAndStars(canvas);
+    if (_hazards.isNotEmpty) _drawHazards(canvas);
     _drawEnemies(canvas);
     if (_boss != null && _boss!.alive) _drawBoss(canvas);
     if (_bossProjs.isNotEmpty || _bossBolts.isNotEmpty) _drawBossAttacks(canvas);
     if (_firebars.isNotEmpty) _drawFirebars(canvas);
+    if (_darts.isNotEmpty) _drawDarts(canvas);
     _drawBombs(canvas);
 
     // Dash / Accelerator afterimages
@@ -2196,17 +2537,22 @@ class HarisMarioGame extends FlameGame {
   }
 
   void _drawGoalAndCheckpoint(Canvas canvas) {
-    if (level.checkpoint != null) {
-      final cx = level.checkpoint!.c * kTile + kTile / 2;
-      final cy = (level.checkpoint!.r + 1) * kTile;
+    void drawFlag(GridPoint cp, bool lit) {
+      final cx = cp.c * kTile + kTile / 2;
+      final cy = (cp.r + 1) * kTile;
       canvas.drawRect(Rect.fromLTWH(cx - 4, cy - 82, 8, 82), Paint()..color = const Color(0xFF475569));
-      final wave = sin(_time * 6) * 4;
+      final wave = sin(_time * 6 + cp.c) * 4;
       final flag = Path()
         ..moveTo(cx + 4, cy - 80)
         ..quadraticBezierTo(cx + 26, cy - 72 + wave, cx + 48, cy - 64 - wave * 0.6)
         ..lineTo(cx + 4, cy - 46)
         ..close();
-      canvas.drawPath(flag, Paint()..color = _cpLit ? const Color(0xFF2DD4BF) : const Color(0xFF94A3B8));
+      canvas.drawPath(flag, Paint()..color = lit ? const Color(0xFF2DD4BF) : const Color(0xFF94A3B8));
+    }
+
+    if (level.checkpoint != null) drawFlag(level.checkpoint!, _cpLit);
+    for (int i = 0; i < level.extraCheckpoints.length; i++) {
+      drawFlag(level.extraCheckpoints[i], _extraCpLit.contains(i));
     }
     final gx = level.goalC * kTile;
     final gy = (level.goalR + 1) * kTile;
@@ -2218,6 +2564,227 @@ class HarisMarioGame extends FlameGame {
       final g = ui.Gradient.radial(Offset(gx, gy - 62), 58, [Colors.white, const Color(0xFFFDE047), const Color(0x8814B8A6), Colors.transparent], [0, 0.42, 0.78, 1]);
       canvas.drawCircle(Offset(gx, gy - 62), 58, Paint()..shader = g);
       canvas.drawArc(Rect.fromCenter(center: Offset(gx, gy - 62), width: 64, height: 82), _time * 3.0, pi * 1.35, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 4..color = Colors.white70);
+    }
+  }
+
+  void _drawHazards(Canvas canvas) {
+    for (final hz in _hazards) {
+      final sp = hz.spec;
+      final baseX = sp.c * kTile;
+      final baseY = (sp.r + 1) * kTile;
+      final cx = baseX + kTile / 2;
+      if (baseX + sp.w * kTile < _camX - 160 || baseX > _camX + _viewW + 160) continue;
+
+      switch (sp.kind) {
+        case 'toadstool':
+          final midX = baseX + sp.w * kTile / 2;
+          final capW = sp.w * kTile + 10;
+          final sq = hz.bounceAnim * 0.24;
+          canvas.save();
+          canvas.translate(midX, baseY);
+          canvas.scale(1.0 + sq, 1.0 - sq);
+          // Cream mushroom stem
+          canvas.drawRRect(RRect.fromRectAndRadius(const Rect.fromLTWH(-14, -26, 28, 28), const Radius.circular(6)), Paint()..color = const Color(0xFFFDE68A));
+          // Red spotted bouncy cap
+          final cap = Rect.fromLTWH(-capW / 2, -46, capW, 28);
+          canvas.drawRRect(RRect.fromRectAndRadius(cap, const Radius.circular(18)), Paint()..color = const Color(0xFFEF4444));
+          canvas.drawRRect(RRect.fromRectAndRadius(cap, const Radius.circular(18)), Paint()..style = PaintingStyle.stroke..strokeWidth = 2.5..color = const Color(0xFF991B1B));
+          for (final dx in [-capW * 0.28, 0.0, capW * 0.28]) {
+            canvas.drawCircle(Offset(dx, -34 + (dx == 0 ? -4 : 0)), dx == 0 ? 7.5 : 5.5, Paint()..color = const Color(0xFFFFFBEB));
+          }
+          canvas.restore();
+          break;
+
+        case 'quicksand':
+          final topY = sp.r * kTile;
+          final wPx = sp.w * kTile;
+          final hPx = sp.h * kTile;
+          final qg = ui.Gradient.linear(Offset(baseX, topY), Offset(baseX, topY + hPx), const [Color(0xFFF59E0B), Color(0xFFD97706), Color(0xFF92400E)], const [0.0, 0.5, 1.0]);
+          canvas.drawRect(Rect.fromLTWH(baseX, topY, wPx, hPx), Paint()..shader = qg);
+          for (double sx = baseX + 18; sx < baseX + wPx - 12; sx += 44) {
+            final shift = sin(_time * 4.5 + sx * 0.04) * 6;
+            canvas.drawOval(Rect.fromCenter(center: Offset(sx + shift, topY + 12), width: 26, height: 8), Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = const Color(0xAAFEF08A));
+          }
+          break;
+
+        case 'sand_geyser':
+        case 'steam_vent':
+          final isSteam = sp.kind == 'steam_vent';
+          final period = max(1.6, sp.param);
+          final cyc = hz.timer % period;
+          final warn = cyc >= period * 0.28 && cyc < period * 0.48;
+          final erupting = cyc >= period * 0.48 && cyc < period * 0.80;
+          // Metal/sand nozzle base
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 22, baseY - 12, 44, 14), const Radius.circular(5)), Paint()..color = isSteam ? const Color(0xFF475569) : const Color(0xFFB45309));
+          if (warn) {
+            final puff = 8 + sin(_time * 28) * 4;
+            canvas.drawCircle(Offset(cx, baseY - 16), puff, Paint()..color = isSteam ? const Color(0x99E2E8F0) : const Color(0x99FDE047));
+          } else if (erupting) {
+            final jetH = sp.h * kTile;
+            final jg = ui.Gradient.linear(
+              Offset(cx, baseY), Offset(cx, baseY - jetH),
+              isSteam
+                  ? const [Color(0xEEFFFFFF), Color(0xCCCBD5E1), Color(0x44FFFFFF)]
+                  : const [Color(0xEEFDE047), Color(0xCCF59E0B), Color(0x55B45309)],
+              const [0.0, 0.55, 1.0],
+            );
+            canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 18, baseY - jetH, 36, jetH), const Radius.circular(14)), Paint()..shader = jg);
+            canvas.drawCircle(Offset(cx + sin(_time * 26) * 6, baseY - jetH + 8), 22, Paint()..color = isSteam ? const Color(0xBBFFFFFF) : const Color(0xBBFBBF24));
+          }
+          break;
+
+        case 'bubble_jet':
+          final period = max(1.6, sp.param);
+          final cyc = hz.timer % period;
+          final erupting = cyc >= period * 0.30 && cyc < period * 0.82;
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 22, baseY - 12, 44, 14), const Radius.circular(5)), Paint()..color = const Color(0xFF0E7490));
+          if (erupting) {
+            final jetH = sp.h * kTile;
+            canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 19, baseY - jetH, 38, jetH), const Radius.circular(16)), Paint()..color = const Color(0x7738BDF8));
+            for (int k = 0; k < 5; k++) {
+              final by = baseY - ((_time * 180 + k * 52) % jetH);
+              final bx = cx + sin(_time * 6 + k * 2) * 10;
+              canvas.drawCircle(Offset(bx, by), 7 + (k % 2) * 3, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = const Color(0xDDE0F2FE));
+            }
+          }
+          break;
+
+        case 'stalactite':
+        case 'icicle':
+          if (hz.state == 3) break;
+          final isIce = sp.kind == 'icicle';
+          final shakeX = hz.state == 1 ? sin(_time * 55) * 4.0 : 0.0;
+          final hPx = sp.h * kTile;
+          final topY = hz.curY;
+          final tri = Path()
+            ..moveTo(cx - 18 + shakeX, topY)
+            ..lineTo(cx + 18 + shakeX, topY)
+            ..lineTo(cx + shakeX, topY + hPx)
+            ..close();
+          canvas.drawPath(tri, Paint()..color = isIce ? const Color(0xDD7DD3FC) : const Color(0xFF78716C));
+          canvas.drawPath(tri, Paint()..style = PaintingStyle.stroke..strokeWidth = 2..color = isIce ? const Color(0xFFE0F2FE) : const Color(0xFF44403C));
+          break;
+
+        case 'laser':
+        case 'astral_laser':
+          final isAstral = sp.kind == 'astral_laser';
+          final period = max(1.8, sp.param);
+          final cyc = hz.timer % period;
+          final warn = cyc >= period * 0.36 && cyc < period * 0.56;
+          final active = cyc >= period * 0.56 && cyc < period * 0.86;
+          final topY = sp.r * kTile;
+          final botY = (sp.r + sp.h) * kTile;
+          // Emitter prism crystal cap
+          canvas.drawRect(Rect.fromLTWH(cx - 14, topY - 4, 28, 14), Paint()..color = isAstral ? const Color(0xFF4C1D95) : const Color(0xFF155E75));
+          if (warn) {
+            canvas.drawLine(Offset(cx, topY + 10), Offset(cx, botY), Paint()..color = (isAstral ? const Color(0xAAFDE047) : const Color(0xAA22D3EE)).withAlpha(((sin(_time * 36) * 0.5 + 0.5) * 190).toInt())..strokeWidth = 4);
+          } else if (active) {
+            canvas.drawRect(Rect.fromLTWH(cx - 14, topY + 8, 28, botY - topY - 8), Paint()..color = isAstral ? const Color(0xAA818CF8) : const Color(0xAA22D3EE));
+            canvas.drawRect(Rect.fromLTWH(cx - 5, topY + 8, 10, botY - topY - 8), Paint()..color = isAstral ? const Color(0xFFFEF08A) : Colors.white);
+          }
+          break;
+
+        case 'frost_gust':
+          final topY = sp.r * kTile;
+          final wPx = sp.w * kTile;
+          final hPx = sp.h * kTile;
+          canvas.drawRect(Rect.fromLTWH(baseX, topY, wPx, hPx), Paint()..color = const Color(0x18BAE6FD));
+          for (int k = 0; k < 6; k++) {
+            final sy = topY + 20 + k * (hPx / 6.2);
+            final prog = (_time * 160 + k * 75) % wPx;
+            final sx = baseX + wPx - prog;
+            canvas.drawLine(Offset(sx, sy), Offset(max(baseX, sx - 38), sy), Paint()..color = const Color(0x99E0F2FE)..strokeWidth = 2.6);
+          }
+          break;
+
+        case 'updraft':
+          final topY = sp.r * kTile;
+          final wPx = sp.w * kTile;
+          final hPx = sp.h * kTile;
+          canvas.drawRect(Rect.fromLTWH(baseX, topY, wPx, hPx), Paint()..color = const Color(0x185EEAD4));
+          for (int k = 0; k < 5; k++) {
+            final sx = baseX + 16 + (k * wPx / 5.0);
+            final sy = topY + hPx - ((_time * 220 + k * 65) % hPx);
+            canvas.drawLine(Offset(sx, sy), Offset(sx, max(topY, sy - 34)), Paint()..color = const Color(0xAA7DD3FC)..strokeWidth = 3.0);
+          }
+          break;
+
+        case 'thunder_cloud':
+          final period = max(1.9, sp.param);
+          final cyc = hz.timer % period;
+          final warn = cyc >= period * 0.42 && cyc < period * 0.62;
+          final active = cyc >= period * 0.62 && cyc < period * 0.82;
+          final cy = sp.r * kTile + 14;
+          if (warn) {
+            canvas.drawRect(Rect.fromLTWH(cx - 10, cy + 12, 20, 13 * kTile - cy), Paint()..color = Color.fromARGB(((sin(_time * 32) * 0.5 + 0.5) * 95).toInt(), 253, 224, 71));
+          } else if (active) {
+            canvas.drawRect(Rect.fromLTWH(cx - 18, cy + 12, 36, 13 * kTile - cy), Paint()..color = const Color(0xAAFEF08A));
+            canvas.drawRect(Rect.fromLTWH(cx - 7, cy + 12, 14, 13 * kTile - cy), Paint()..color = Colors.white);
+          }
+          // Storm cloud puffs
+          canvas.drawCircle(Offset(cx - 22, cy), 18, Paint()..color = active ? const Color(0xFFFEF08A) : const Color(0xFF475569));
+          canvas.drawCircle(Offset(cx + 22, cy), 18, Paint()..color = active ? const Color(0xFFFEF08A) : const Color(0xFF475569));
+          canvas.drawCircle(Offset(cx, cy - 8), 24, Paint()..color = active ? const Color(0xFFFDE047) : const Color(0xFF334155));
+          break;
+
+        case 'pendulum':
+          final pivY = sp.r * kTile + 8;
+          final len = sp.w * kTile;
+          final ang = sin(hz.timer * sp.param + sp.phase) * 0.90;
+          final bx = cx + sin(ang) * len;
+          final by = pivY + cos(ang) * len;
+          canvas.drawCircle(Offset(cx, pivY), 10, Paint()..color = const Color(0xFF334155));
+          canvas.drawLine(Offset(cx, pivY), Offset(bx, by), Paint()..color = const Color(0xFF94A3B8)..strokeWidth = 5);
+          // Heavy temple wrecking blade/ball
+          canvas.drawCircle(Offset(bx, by), 24, Paint()..color = const Color(0xFF1E293B));
+          canvas.drawCircle(Offset(bx, by), 24, Paint()..style = PaintingStyle.stroke..strokeWidth = 4..color = const Color(0xFFF59E0B));
+          canvas.drawCircle(Offset(bx, by), 8, Paint()..color = const Color(0xFFEF4444));
+          break;
+
+        case 'dart_totem':
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 18, baseY - 52, 36, 52), const Radius.circular(6)), Paint()..color = const Color(0xFF92400E));
+          canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(cx - 21, baseY - 58, 42, 12), const Radius.circular(4)), Paint()..color = const Color(0xFFF59E0B));
+          final glow = hz.fireCd < 0.4;
+          canvas.drawCircle(Offset(cx - 6, baseY - 30), 6, Paint()..color = glow ? const Color(0xFFEF4444) : const Color(0xFFFDE047));
+          canvas.drawCircle(Offset(cx + 6, baseY - 30), 6, Paint()..color = glow ? const Color(0xFFEF4444) : const Color(0xFFFDE047));
+          break;
+
+        case 'saw':
+          final sy = sp.r * kTile + kTile * 0.55;
+          final endX = baseX + sp.w * kTile;
+          canvas.drawLine(Offset(baseX + 10, sy), Offset(endX - 10, sy), Paint()..color = const Color(0xFF334155)..strokeWidth = 7);
+          canvas.save();
+          canvas.translate(hz.xPos, sy);
+          canvas.rotate(_time * 12.0);
+          for (int k = 0; k < 8; k++) {
+            canvas.save();
+            canvas.rotate(k * pi / 4);
+            canvas.drawPath(Path()..moveTo(-5, -20)..lineTo(0, -32)..lineTo(5, -20)..close(), Paint()..color = const Color(0xFFE2E8F0));
+            canvas.restore();
+          }
+          canvas.drawCircle(Offset.zero, 21, Paint()..color = const Color(0xFF94A3B8));
+          canvas.drawCircle(Offset.zero, 8, Paint()..color = const Color(0xFFEF4444));
+          canvas.restore();
+          break;
+
+        case 'podoboo':
+          if (hz.curY < baseY + 12) {
+            canvas.drawCircle(
+              Offset(cx, hz.curY), 30,
+              Paint()..shader = ui.Gradient.radial(Offset(cx, hz.curY), 30, const [Color(0xEEFEF08A), Color(0xAAF97316), Colors.transparent], const [0.0, 0.5, 1.0]),
+            );
+            canvas.drawCircle(Offset(cx, hz.curY), 16, Paint()..color = const Color(0xFFEF4444));
+            canvas.drawCircle(Offset(cx - 4, hz.curY - 4), 7, Paint()..color = const Color(0xFFFEF9C3));
+          }
+          break;
+      }
+    }
+  }
+
+  void _drawDarts(Canvas canvas) {
+    for (final d in _darts) {
+      canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromCenter(center: Offset(d.x, d.y), width: 28, height: 8), const Radius.circular(4)), Paint()..color = const Color(0xFFFDE047));
+      canvas.drawCircle(Offset(d.x + d.vx.sign * 10, d.y), 5, Paint()..color = const Color(0xFFEF4444));
     }
   }
 
@@ -2276,18 +2843,99 @@ class HarisMarioGame extends FlameGame {
         canvas.drawCircle(Offset(e.x, e.y - 26), 34, Paint()..shader = ui.Gradient.radial(Offset(e.x, e.y - 26), 34, [theme.accent.withAlpha(85), Colors.transparent]));
       }
 
-      final hop = e.type == 'bat' ? 0.0 : sin(e.phase * 2.4).abs() * -6.5;
-      final rock = e.type == 'bat' ? sin(e.phase * 4.5) * 0.08 : sin(e.phase * 2.4) * 0.06;
-      final sqY = e.type == 'bat' ? (1.0 + sin(e.phase * 5.2) * 0.12) : (1.0 + sin(e.phase * 2.4) * 0.06);
-      final sqX = 1.0 / sqY;
-
-      canvas.save();
-      canvas.translate(e.x, e.y + hop);
-      canvas.rotate(rock);
       final facingFlip = (e.type == 'beetle') ? (e.vx >= 0 ? 1.0 : -1.0) : (e.vx >= 0 ? -1.0 : 1.0);
-      canvas.scale(facingFlip * sqX, sqY);
-      _drawSprite(canvas, img, e.type == 'bat' ? 54 : e.type == 'beetle' ? 58 : 58, yOff: 2, paint: paint);
-      canvas.restore();
+      final pnt = (paint ?? Paint())..filterQuality = FilterQuality.medium;
+
+      if (e.type == 'bat') {
+        // True 3-part independently flapping wings! (leftWing 0..0.32, body 0.30..0.70, rightWing 0.68..1.0)
+        final targetH = 54.0;
+        final iw = img.width.toDouble();
+        final ih = img.height.toDouble();
+        final w = targetH * (iw / ih);
+        final leftX = -w / 2;
+        final topY = -targetH + 2;
+        final flap = sin(e.phase * 5.6) * 0.52;
+        final bodyBob = sin(e.phase * 5.6 - 0.8) * 4.5;
+
+        canvas.save();
+        canvas.translate(e.x, e.y + bodyBob);
+        canvas.rotate(sin(e.phase * 2.8) * 0.12);
+        canvas.scale(facingFlip, 1.0);
+
+        // Left wing hinged at shoulder (0.31, 0.48)
+        canvas.save();
+        canvas.translate(leftX + 0.31 * w, topY + 0.48 * targetH);
+        canvas.rotate(-flap);
+        canvas.translate(-(leftX + 0.31 * w), -(topY + 0.48 * targetH));
+        canvas.drawImageRect(img, Rect.fromLTRB(0, 0, 0.32 * iw, ih), Rect.fromLTRB(leftX, topY, leftX + 0.32 * w, topY + targetH), pnt);
+        canvas.restore();
+
+        // Right wing hinged at shoulder (0.69, 0.48)
+        canvas.save();
+        canvas.translate(leftX + 0.69 * w, topY + 0.48 * targetH);
+        canvas.rotate(flap);
+        canvas.translate(-(leftX + 0.69 * w), -(topY + 0.48 * targetH));
+        canvas.drawImageRect(img, Rect.fromLTRB(0.68 * iw, 0, iw, ih), Rect.fromLTRB(leftX + 0.68 * w, topY, leftX + w, topY + targetH), pnt);
+        canvas.restore();
+
+        // Central bat body on top (seamless overlap!)
+        canvas.drawImageRect(img, Rect.fromLTRB(0.30 * iw, 0, 0.70 * iw, ih), Rect.fromLTRB(leftX + 0.30 * w, topY, leftX + 0.70 * w, topY + targetH), pnt);
+        canvas.restore();
+      } else {
+        // Articulated bipedal waddling puff (hipY=0.80, splitX=0.46) & scuttling beetle (hipY=0.68, splitX=0.32)!
+        final isBeetle = e.type == 'beetle';
+        final targetH = 58.0;
+        final iw = img.width.toDouble();
+        final ih = img.height.toDouble();
+        final w = targetH * (iw / ih);
+        final leftX = -w / 2;
+        final topY = -targetH + 2;
+        final hipY = isBeetle ? 0.68 : 0.80;
+        final splitX = isBeetle ? 0.32 : 0.46;
+        final lPivotX = isBeetle ? 0.18 : 0.28;
+        final rPivotX = isBeetle ? 0.66 : 0.72;
+        final cycleSpd = isBeetle ? 4.4 : 3.4;
+        final s = sin(e.phase * cycleSpd);
+        final hop = s.abs() * (isBeetle ? -3.5 : -7.5);
+        final rock = s * (isBeetle ? 0.08 : 0.11);
+        final sqY = 1.0 + s.abs() * (isBeetle ? 0.05 : 0.09) - 0.03;
+        final sqX = 1.0 / sqY;
+
+        canvas.save();
+        canvas.translate(e.x, e.y + hop);
+        canvas.rotate(rock);
+        canvas.scale(facingFlip * sqX, sqY);
+
+        void drawEnemyLeg(double x0, double x1, double pivF, double rot, double dx, double dy) {
+          final px = leftX + pivF * w;
+          final py = topY + hipY * targetH;
+          canvas.save();
+          canvas.translate(px + dx, py + dy);
+          canvas.rotate(rot);
+          canvas.translate(-px, -py);
+          canvas.drawImageRect(
+            img,
+            Rect.fromLTRB(x0 * iw, (hipY - 0.03) * ih, x1 * iw, ih),
+            Rect.fromLTRB(leftX + x0 * w, topY + (hipY - 0.03) * targetH, leftX + x1 * w, topY + targetH),
+            pnt,
+          );
+          canvas.restore();
+        }
+
+        final lRot = -s * (isBeetle ? 0.38 : 0.48);
+        final rRot = s * (isBeetle ? 0.38 : 0.48);
+        drawEnemyLeg(0.0, splitX, lPivotX, lRot, s * 4.5, -max(0.0, s) * 5.0);
+        drawEnemyLeg(splitX, 1.0, rPivotX, rRot, -s * 4.5, -max(0.0, -s) * 5.0);
+
+        // Seamless upper cap/shell on top
+        canvas.drawImageRect(
+          img,
+          Rect.fromLTRB(0, 0, iw, (hipY + 0.04) * ih),
+          Rect.fromLTRB(leftX, topY, leftX + w, topY + (hipY + 0.04) * targetH),
+          pnt,
+        );
+        canvas.restore();
+      }
     }
   }
 
@@ -2295,100 +2943,125 @@ class HarisMarioGame extends FlameGame {
     final b = _boss!;
     final wi = level.worldIdx;
     final ch = kStoryChapters[wi];
-    final img = spriteMap['boss_titan.png'];
-    _drawShadow(canvas, b.x, b.y, 128);
+    final img = spriteMap['boss_$wi.png'] ?? spriteMap['boss_titan.png'];
+    _drawShadow(canvas, b.x, b.y, 144);
     if (b.telegraph > 0) {
-      canvas.drawOval(Rect.fromCenter(center: Offset(b.x, b.y - 2), width: 142 + sin(_time * 22) * 18, height: 24), Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCEF4444));
+      canvas.drawOval(Rect.fromCenter(center: Offset(b.x, b.y - 2), width: 156 + sin(_time * 24) * 20, height: 26), Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCEF4444));
     }
-    canvas.drawCircle(Offset(b.x, b.y - 76), 96, Paint()..shader = ui.Gradient.radial(Offset(b.x, b.y - 76), 96, [theme.accent.withAlpha(90), Colors.transparent]));
+    if (b.phase2) {
+      // Intense Phase 2 enraged crimson/gold pulsing aura!
+      final pulse = 112.0 + sin(_time * 12) * 14;
+      canvas.drawCircle(
+        Offset(b.x, b.y - 84), pulse,
+        Paint()..shader = ui.Gradient.radial(Offset(b.x, b.y - 84), pulse, const [Color(0x99EF4444), Color(0x44FDE047), Colors.transparent], const [0.0, 0.55, 1.0]),
+      );
+    } else {
+      canvas.drawCircle(Offset(b.x, b.y - 84), 98, Paint()..shader = ui.Gradient.radial(Offset(b.x, b.y - 84), 98, [theme.accent.withAlpha(88), Colors.transparent]));
+    }
 
-    // Unique Biome Boss back-silhouette (spinning gear halo, thunder wings, eclipse rings, prism spikes, etc.)!
+    // Subtle epic biome back-silhouette halos (frames each bespoke 3D boss sculpture!)
     canvas.save();
-    canvas.translate(b.x, b.y - 84);
+    canvas.translate(b.x, b.y - 90);
     if (wi == 7) {
-      // W8 Clockwork Rex: giant spinning brass gear halo!
-      canvas.rotate(_time * 1.4);
-      canvas.drawCircle(Offset.zero, 66, Paint()..style = PaintingStyle.stroke..strokeWidth = 10..color = const Color(0xCCB45309));
+      canvas.rotate(_time * (b.phase2 ? 2.4 : 1.4));
+      canvas.drawCircle(Offset.zero, 72, Paint()..style = PaintingStyle.stroke..strokeWidth = 8..color = const Color(0xAAB45309));
       for (int k = 0; k < 8; k++) {
         canvas.save();
         canvas.rotate(k * pi / 4);
-        canvas.drawRect(const Rect.fromLTWH(-7, -78, 14, 16), Paint()..color = const Color(0xFFF59E0B));
+        canvas.drawRect(const Rect.fromLTWH(-6, -82, 12, 14), Paint()..color = const Color(0xCCF59E0B));
         canvas.restore();
       }
     } else if (wi == 9) {
-      // W10 Eclipse Sovereign: golden-violet cosmic eclipse ring & twin energy wings!
-      canvas.drawCircle(Offset.zero, 72 + sin(_time * 4) * 4, Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCFDE047));
-      canvas.drawCircle(Offset.zero, 82, Paint()..style = PaintingStyle.stroke..strokeWidth = 2.5..color = const Color(0xAAC084FC));
-      final flap = sin(_time * 6) * 0.16;
-      for (final side in [-1.0, 1.0]) {
-        canvas.save();
-        canvas.scale(side, 1);
-        canvas.rotate(flap);
-        final wing = Path()..moveTo(28, -12)..lineTo(96, -48)..lineTo(82, 8)..lineTo(34, 16)..close();
-        canvas.drawPath(wing, Paint()..color = const Color(0x99818CF8));
-        canvas.restore();
-      }
+      canvas.drawCircle(Offset.zero, 78 + sin(_time * 5) * 4, Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCFDE047));
+      canvas.drawCircle(Offset.zero, 90, Paint()..style = PaintingStyle.stroke..strokeWidth = 2.5..color = const Color(0xAAC084FC));
     } else if (wi == 4) {
-      // W5 Storm Colossus: lightning halo!
-      canvas.drawArc(Rect.fromCircle(center: Offset.zero, radius: 74), -pi * 0.9, pi * 0.8, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCFDE047));
+      canvas.drawArc(Rect.fromCircle(center: Offset.zero, radius: 80), -pi * 0.9, pi * 0.8, false, Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCFDE047));
     } else if (wi == 2) {
-      // W3 Crystal Warden: 4 orbiting cyan prism shards!
       for (int k = 0; k < 4; k++) {
-        final a = _time * 1.9 + k * pi / 2;
-        final cx = cos(a) * 68;
-        final cy = sin(a) * 42;
+        final a = _time * (b.phase2 ? 2.8 : 1.9) + k * pi / 2;
+        final cx = cos(a) * 76;
+        final cy = sin(a) * 46;
         canvas.drawPath(
-          Path()..moveTo(cx, cy - 12)..lineTo(cx + 8, cy)..lineTo(cx, cy + 12)..lineTo(cx - 8, cy)..close(),
-          Paint()..color = const Color(0xDD22D3EE),
+          Path()..moveTo(cx, cy - 11)..lineTo(cx + 7, cy)..lineTo(cx, cy + 11)..lineTo(cx - 7, cy)..close(),
+          Paint()..color = const Color(0xCC22D3EE),
         );
       }
     } else if (wi == 8) {
-      // W9 Inferno Lord: blazing ember ring!
-      canvas.drawCircle(Offset.zero, 70 + sin(_time * 7) * 5, Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCF97316));
+      canvas.drawCircle(Offset.zero, 78 + sin(_time * 8) * 5, Paint()..style = PaintingStyle.stroke..strokeWidth = 5..color = const Color(0xCCF97316));
     }
     canvas.restore();
 
-    final breathe = sin(b.phase * 1.4) * 0.03;
-    final stompRock = sin(b.phase * 1.8) * 0.04;
+    // Telegraph crouch wind-up + heavy stomp bounce!
+    final crouch = b.telegraph > 0 ? 0.14 : 0.0;
+    final breathe = sin(b.phase * 1.6) * 0.035;
+    final stompRock = b.grounded ? sin(b.stompPhase) * (b.phase2 ? 0.075 : 0.055) : (b.vy / 650.0).clamp(-0.14, 0.14);
+    final hop = b.grounded ? sin(b.stompPhase).abs() * (b.phase2 ? -9.5 : -6.5) : 0.0;
+
     canvas.save();
-    canvas.translate(b.x, b.y + sin(b.phase * 1.8).abs() * -5);
+    canvas.translate(b.x, b.y + hop);
     canvas.rotate(stompRock);
-    canvas.scale((b.vx >= 0 ? -1.0 : 1.0) * b.sx, b.sy + breathe);
+    canvas.scale((b.vx >= 0 ? -1.0 : 1.0) * (b.sx + crouch * 0.6), b.sy + breathe - crouch);
     if (img != null) {
-      final flash = b.hurtTimer > 0 && (_time * 20).floor().isEven;
+      final flash = b.hurtTimer > 0 && (_time * 22).floor().isEven;
       final paint = flash
           ? (Paint()..colorFilter = const ColorFilter.mode(Colors.white, BlendMode.srcATop))
-          : (theme.bossTint.a > 0 ? (Paint()..colorFilter = ColorFilter.mode(theme.bossTint, BlendMode.srcATop)) : null);
-      _drawSprite(canvas, img, 162, yOff: 4, paint: paint);
-    }
-    // Unique head crown / horns / crest per biome so every boss looks distinct!
-    switch (wi) {
-      case 0: // Grove emerald crown
-        canvas.drawPath(Path()..moveTo(-26, -138)..lineTo(-14, -164)..lineTo(0, -148)..lineTo(14, -166)..lineTo(26, -138)..close(), Paint()..color = const Color(0xFF4ADE80));
-        break;
-      case 1: // Canyon golden horns
-        canvas.drawPath(Path()..moveTo(-24, -132)..lineTo(-42, -162)..lineTo(-10, -142)..close(), Paint()..color = const Color(0xFFFBBF24));
-        canvas.drawPath(Path()..moveTo(24, -132)..lineTo(42, -162)..lineTo(10, -142)..close(), Paint()..color = const Color(0xFFFBBF24));
-        break;
-      case 3: // Yeti frost glacier crown
-        canvas.drawPath(Path()..moveTo(-28, -138)..lineTo(-18, -168)..lineTo(-4, -144)..lineTo(8, -172)..lineTo(26, -138)..close(), Paint()..color = const Color(0xFF7DD3FC));
-        break;
-      case 5: // Ruin ancient jade crest
-        canvas.drawRect(const Rect.fromLTWH(-20, -164, 40, 14), Paint()..color = const Color(0xFF86EFAC));
-        canvas.drawCircle(const Offset(0, -157), 6, Paint()..color = const Color(0xFFFDE047));
-        break;
-      case 6: // Tide coral crest
-        canvas.drawCircle(const Offset(-16, -152), 10, Paint()..color = const Color(0xFFFDA4AF));
-        canvas.drawCircle(const Offset(0, -162), 12, Paint()..color = const Color(0xFFFB7185));
-        canvas.drawCircle(const Offset(16, -152), 10, Paint()..color = const Color(0xFFFDA4AF));
-        break;
-      case 8: // Inferno fiery horns
-        canvas.drawPath(Path()..moveTo(-22, -136)..lineTo(-40, -172)..lineTo(-6, -142)..close(), Paint()..color = const Color(0xFFEF4444));
-        canvas.drawPath(Path()..moveTo(22, -136)..lineTo(40, -172)..lineTo(6, -142)..close(), Paint()..color = const Color(0xFFEF4444));
-        break;
-      case 9: // Eclipse Sovereign golden crown
-        canvas.drawPath(Path()..moveTo(-30, -138)..lineTo(-22, -172)..lineTo(-6, -148)..lineTo(0, -178)..lineTo(6, -148)..lineTo(22, -172)..lineTo(30, -138)..close(), Paint()..color = const Color(0xFFFEF08A));
-        break;
+          : (b.phase2
+              ? (Paint()..colorFilter = const ColorFilter.mode(Color(0x28EF4444), BlendMode.srcATop))
+              : null);
+
+      // Pixel-verified (hipY, splitX) splits for all 10 unique 3D Biome Boss PNGs!
+      const bossSplits = [
+        (0.72, 0.48), // boss_0 Grove Titan
+        (0.76, 0.57), // boss_1 Canyon Titan
+        (0.72, 0.45), // boss_2 Crystal Warden
+        (0.76, 0.46), // boss_3 Yeti Sentinel
+        (0.72, 0.65), // boss_4 Storm Colossus
+        (0.72, 0.45), // boss_5 Ruin Guardian
+        (0.72, 0.44), // boss_6 Tide Crusher
+        (0.72, 0.41), // boss_7 Clockwork Rex
+        (0.76, 0.45), // boss_8 Inferno Lord
+        (0.80, 0.39), // boss_9 Eclipse Sovereign
+      ];
+      final (hipY, splitX) = bossSplits[wi.clamp(0, 9)];
+      final targetH = 178.0;
+      final iw = img.width.toDouble();
+      final ih = img.height.toDouble();
+      final w = targetH * (iw / ih);
+      final leftX = -w / 2;
+      final topY = -targetH + 4;
+      final pnt = (paint ?? Paint())..filterQuality = FilterQuality.medium;
+
+      final s = b.grounded ? sin(b.stompPhase) : 0.7;
+      final lRot = -s * (b.phase2 ? 0.34 : 0.25);
+      final rRot = s * (b.phase2 ? 0.34 : 0.25);
+      final lDy = -max(0.0, s) * 11.0;
+      final rDy = -max(0.0, -s) * 11.0;
+
+      void drawBossLeg(double x0, double x1, double pivF, double rot, double dx, double dy) {
+        final px = leftX + pivF * w;
+        final py = topY + hipY * targetH;
+        canvas.save();
+        canvas.translate(px + dx, py + dy);
+        canvas.rotate(rot);
+        canvas.translate(-px, -py);
+        canvas.drawImageRect(
+          img,
+          Rect.fromLTRB(x0 * iw, (hipY - 0.03) * ih, x1 * iw, ih),
+          Rect.fromLTRB(leftX + x0 * w, topY + (hipY - 0.03) * targetH, leftX + x1 * w, topY + targetH),
+          pnt,
+        );
+        canvas.restore();
+      }
+
+      drawBossLeg(0.0, splitX, splitX * 0.55, lRot, s * 6.0, lDy);
+      drawBossLeg(splitX, 1.0, splitX + (1.0 - splitX) * 0.45, rRot, -s * 6.0, rDy);
+
+      canvas.drawImageRect(
+        img,
+        Rect.fromLTRB(0, 0, iw, (hipY + 0.035) * ih),
+        Rect.fromLTRB(leftX, topY, leftX + w, topY + (hipY + 0.035) * targetH),
+        pnt,
+      );
     }
     canvas.restore();
 
@@ -2396,17 +3069,25 @@ class HarisMarioGame extends FlameGame {
       'STOMP QUAKE', 'DUNE CHARGE', 'PRISM SHARDS', 'FROST WAVE', 'SKY BOLT',
       'VINE QUAKE', 'BUBBLE VOLLEY', 'GEAR TOSS', 'MAGMA ORBS', 'ECLIPSE NOVA',
     ];
-    const bw = 126.0;
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.x - bw / 2, b.y - 186, bw, 13), const Radius.circular(6)), Paint()..color = const Color(0xCC0F172A));
-    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.x - bw / 2 + 2, b.y - 184, max(0, (bw - 4) * (b.hp / b.maxHp)), 9), const Radius.circular(4)), Paint()..color = const Color(0xFFEF4444));
+    const bw = 138.0;
+    canvas.drawRRect(RRect.fromRectAndRadius(Rect.fromLTWH(b.x - bw / 2, b.y - 202, bw, 14), const Radius.circular(7)), Paint()..color = const Color(0xCC0F172A));
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(Rect.fromLTWH(b.x - bw / 2 + 2, b.y - 200, max(0, (bw - 4) * (b.hp / b.maxHp)), 10), const Radius.circular(5)),
+      Paint()..color = b.phase2 ? const Color(0xFFF97316) : const Color(0xFFEF4444),
+    );
     final bossTp = TextPainter(
       text: TextSpan(
-        text: '${ch.bossName.toUpperCase()}  ·  ${powerNames[wi]}',
-        style: const TextStyle(fontSize: 9.5, fontWeight: FontWeight.w900, color: Color(0xFFFEF08A), shadows: [Shadow(blurRadius: 5, color: Colors.black)]),
+        text: '${ch.bossName.toUpperCase()}  ·  ${b.phase2 ? "ENRAGED!" : powerNames[wi]}',
+        style: TextStyle(
+          fontSize: 9.8,
+          fontWeight: FontWeight.w900,
+          color: b.phase2 ? const Color(0xFFFF6B6B) : const Color(0xFFFEF08A),
+          shadows: const [Shadow(blurRadius: 5, color: Colors.black)],
+        ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
-    bossTp.paint(canvas, Offset(b.x - bossTp.width / 2, b.y - 204));
+    bossTp.paint(canvas, Offset(b.x - bossTp.width / 2, b.y - 220));
   }
 
   void _drawBossAttacks(Canvas canvas) {
@@ -2506,47 +3187,60 @@ class HarisMarioGame extends FlameGame {
       dynSqX *= 0.92;
     } else if (!_grounded) {
       sprite = jumpImg;
-      // Expressive jump rise / apex hang / fall stretch
+      // Bold, unmistakable jump rise / apex hang / fall stretch poses!
       final vNorm = (_pvy / 680.0).clamp(-1.0, 1.0);
-      tilt = (vNorm * 0.16) + (_pvx / 320.0) * 0.08;
-      shearX = (-_pvx / 300.0) * 0.14;
+      tilt = (vNorm * 0.24) + (_pvx / 290.0) * 0.12;
+      shearX = (-_pvx / 280.0) * 0.18;
       if (_pvy < -120) {
-        dynSqY *= 1.12;
-        dynSqX *= 0.90;
+        dynSqY *= 1.15;
+        dynSqX *= 0.87;
       } else if (_pvy > 180) {
-        dynSqY *= 1.08;
-        dynSqX *= 0.93;
+        dynSqY *= 1.11;
+        dynSqX *= 0.90;
       } else {
-        dynSqY *= 0.96;
-        dynSqX *= 1.05;
+        dynSqY *= 0.93;
+        dynSqX *= 1.08;
       }
       if (hero.id == 'luma' || hero.id == 'emberdragon') {
-        bob = sin(_time * 16) * 4;
+        bob = sin(_time * 18) * 5.5;
       }
     } else if (_skidding) {
       sprite = runImg;
-      tilt = -0.22;
-      shearX = 0.22;
-      dynSqX *= 1.14;
-      dynSqY *= 0.88;
+      tilt = -0.28;
+      shearX = 0.28;
+      dynSqX *= 1.18;
+      dynSqY *= 0.84;
     } else if (_pvx.abs() > 12) {
-      final spdR = (_pvx.abs() / 150.0).clamp(0.25, 1.8);
-      final strideWave = sin(_stridePhase * 1.18);
-      final hopAmp = hero.id == 'terrafrog' ? -15.0 : hero.id == 'luma' ? -13.0 : -10.5;
-      bob = strideWave.abs() * hopAmp * min(1.2, spdR);
+      final spdR = (_pvx.abs() / 150.0).clamp(0.32, 1.8);
+      final strideWave = sin(_stridePhase * 1.25);
+      final hopAmp = hero.id == 'terrafrog' ? -17.5 : hero.id == 'luma' ? -15.0 : -12.5;
+      bob = strideWave.abs() * hopAmp * min(1.25, spdR);
       // Forward sprint lean + rhythmic sway so EVERY hero visibly runs instead of sliding like a sticker!
-      tilt = 0.075 * spdR + strideWave * 0.085 + (_boostRamp * 0.10);
-      shearX = -0.09 * spdR - (_boostRamp * 0.09);
-      dynSqY *= 1.0 + strideWave.abs() * 0.09 - (1.0 - strideWave.abs()) * 0.07;
-      dynSqX *= 1.0 - strideWave.abs() * 0.05 + (1.0 - strideWave.abs()) * 0.05;
+      tilt = 0.11 * spdR + strideWave * 0.12 + (_boostRamp * 0.14);
+      shearX = -0.11 * spdR - (_boostRamp * 0.11);
+      dynSqY *= 1.0 + strideWave.abs() * 0.11 - (1.0 - strideWave.abs()) * 0.08;
+      dynSqX *= 1.0 - strideWave.abs() * 0.06 + (1.0 - strideWave.abs()) * 0.06;
       sprite = (hero.id == 'hari' && _pvx.abs() > 140 && strideWave.abs() > 0.82) ? jumpImg : runImg;
     } else {
       sprite = idleImg;
-      final breath = sin(_time * 3.6) * 0.042;
+      final breath = sin(_time * 3.8) * 0.048;
       dynSqY *= 1.0 + breath;
       dynSqX *= 1.0 - breath * 0.55;
-      tilt = sin(_time * 2.1) * 0.032;
-      bob = sin(_time * 3.6) * -1.8;
+      if (hero.id == 'luma') {
+        bob = -7.0 + sin(_time * 4.2) * 5.5;
+        tilt = sin(_time * 2.6) * 0.11;
+      } else {
+        tilt = sin(_time * 2.2) * 0.04;
+        bob = sin(_time * 3.8) * -2.4;
+      }
+    }
+    // Crisp recoil lunge whenever throwing a Solar Bomb!
+    if (_bombThrowAnim > 0) {
+      final t = (_bombThrowAnim / 0.24).clamp(0.0, 1.0);
+      tilt += 0.24 * t;
+      shearX -= 0.16 * t;
+      dynSqX *= 1.0 + 0.08 * t;
+      dynSqY *= 1.0 - 0.06 * t;
     }
     if (sprite == null) return;
 
@@ -2683,29 +3377,31 @@ class HarisMarioGame extends FlameGame {
     final topY = -targetH + yOff;
     final pnt = (paint ?? Paint())..filterQuality = FilterQuality.medium;
 
-    // Compute per-leg swing angle, lift, and horizontal stride offset
+    // Compute bold, unmistakable per-leg swing angle, lift, and horizontal stride offset
     double lRot = 0, rRot = 0, lDx = 0, rDx = 0, lDy = 0, rDy = 0;
     if (_wallSlideDir != 0) {
-      lRot = -0.35; rRot = 0.25; lDy = -3.0; rDy = 1.0;
+      lRot = -0.45; rRot = 0.34; lDy = -4.5; rDy = 2.0;
     } else if (!_grounded) {
-      // Dynamic mid-air kick pose!
-      if (_pvy < -60) {
-        lRot = -0.52; rRot = 0.42; lDx = -2.5; rDx = 3.5; lDy = 1.5; rDy = -4.5;
+      // Dynamic mid-air Jump Rise tucked kick / Apex spread / Fall brace!
+      if (_pvy < -80) {
+        lRot = -0.68; rRot = 0.56; lDx = -4.0; rDx = 5.5; lDy = 2.0; rDy = -7.0;
+      } else if (_pvy > 140) {
+        lRot = -0.50; rRot = 0.48; lDx = -3.5; rDx = 4.0; lDy = -1.5; rDy = -3.5;
       } else {
-        lRot = -0.36; rRot = 0.38; lDx = -2.0; rDx = 2.5; lDy = -1.5; rDy = -2.5;
+        lRot = -0.62; rRot = 0.62; lDx = -5.5; rDx = 5.5; lDy = -4.0; rDy = -4.0;
       }
     } else if (_skidding) {
-      lRot = -0.30; rRot = 0.36; lDx = -2.0; rDx = 4.0;
+      lRot = -0.44; rRot = 0.52; lDx = -3.5; rDx = 6.0;
     } else {
-      // Smooth alternating running/sprinting leg cycle synced to _stridePhase!
-      final spd = (_pvx.abs() / 160.0).clamp(0.45, 1.45);
-      final s = sin(_stridePhase * 1.45);
-      lRot = -s * 0.46 * spd;
-      rRot = s * 0.46 * spd;
-      lDx = s * 4.8 * spd;
-      rDx = -s * 4.8 * spd;
-      lDy = -max(0.0, s) * 6.0 * spd;
-      rDy = -max(0.0, -s) * 6.0 * spd;
+      // Bold alternating running/sprinting leg cycle synced to _stridePhase!
+      final spd = (_pvx.abs() / 150.0).clamp(0.55, 1.5);
+      final s = sin(_stridePhase * 1.5);
+      lRot = -s * 0.64 * spd;
+      rRot = s * 0.64 * spd;
+      lDx = s * 7.5 * spd;
+      rDx = -s * 7.5 * spd;
+      lDy = -max(0.0, s) * 9.5 * spd;
+      rDy = -max(0.0, -s) * 9.5 * spd;
     }
 
     void drawLeg(double srcX0, double srcX1, double pivotFracX, double rot, double dx, double dy) {
